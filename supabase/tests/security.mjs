@@ -24,6 +24,9 @@ for(let i=0;i<5;i++) await db.exec(`insert into employees(id,company_id,employee
  insert into user_company_roles(user_id,company_id,role,employee_id) values('${[O,H,M,T,E][i]}','${C}','${roles[i]}','${emp[i]}')`);
 await db.exec(`insert into leave_types(id,company_id,name,code) values('${LT}','${C}','Casual','CL')`);
 let fails=0;
+for(const sig of ['punch','decide_correction','decide_leave','import_punches','save_payroll_run','my_team']){
+ const r=await db.query(`select bool_or(has_function_privilege('anon',oid,'execute')) x from pg_proc where proname='${sig}'`);
+ if(r.rows[0].x!==false){fails++;console.log('FAIL anon can call',sig)}else console.log('PASS','signed-out cannot call',sig)}
 async function as(uid,label,sql,expect){await db.exec(`set test.uid='${uid}'; set role authenticated`);
  let ok,msg='';try{const r=await db.query(sql);ok=(r.rows.length+(r.affectedRows??0))>0}catch(e){ok=false;msg=e.message}
  await db.exec('reset role'); const pass=ok===expect; if(!pass)fails++; console.log(pass?'PASS':'FAIL',label,msg)}

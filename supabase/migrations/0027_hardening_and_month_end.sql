@@ -312,7 +312,7 @@ $$ language plpgsql security definer set search_path = public;
 
 -- ── Payroll: the missing write policies, and an all-or-nothing save ─
 create unique index if not exists one_regular_run_per_month on payroll_runs (company_id, period_start)
-  where run_type = 'regular' and status <> 'cancelled';
+  where run_type = 'regular' and status not in ('draft', 'calculating', 'cancelled'); -- unfinished leftovers may coexist
 
 create policy payslips_insert on payslips for insert with check (
   exists (select 1 from payroll_items pi join payroll_runs r on r.id = pi.payroll_run_id
@@ -393,7 +393,7 @@ returns table (employee_id uuid, bank_name text, ifsc text, account_number text)
   from employee_bank_accounts b join employees e on e.id = b.employee_id
   where e.company_id = p_company and e.id = any (p_employee_ids) and b.is_primary;
 $$ language sql;
-revoke all on function admin_get_bank_accounts(uuid, uuid[], text) from public;
+revoke all on function admin_get_bank_accounts(uuid, uuid[], text) from public, anon, authenticated;
 grant execute on function admin_get_bank_accounts(uuid, uuid[], text) to service_role;
 
 create or replace function my_team(p_company uuid) returns table (id uuid, code text, name text) as $$
@@ -412,3 +412,14 @@ create or replace function auth_is_manager_of(target_employee_id uuid) returns b
   )
   select exists (select 1 from chain c join employees mgr on mgr.id = c.manager_id where mgr.auth_user_id = auth.uid());
 $$ language sql stable security definer;
+
+-- Workflow functions are for signed-in users only.
+do $$
+declare f regprocedure;
+begin
+  for f in select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace and proname in
+    ('punch','decide_correction','decide_leave','import_punches','save_payroll_run','my_team','is_month_locked','is_off_day') loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+end $$;
