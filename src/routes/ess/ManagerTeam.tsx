@@ -5,7 +5,7 @@ import { Badge } from '@/shared/ui/Badge';
 import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { UsersIcon } from '@/shared/ui/icons';
 import { useSession } from '@/shared/lib/session';
-import { listDirectReports } from '@/modules/employee/employeeService';
+import { listTeam } from '@/modules/employee/employeeService';
 import { listLeaveRequests, updateLeaveRequestStatus } from '@/modules/leave/leaveService';
 import { listCorrections, decideCorrection } from '@/modules/attendance/attendanceService';
 
@@ -17,8 +17,8 @@ export default function ManagerTeam() {
   const queryClient = useQueryClient();
 
   const reportsQuery = useQuery({
-    queryKey: ['direct-reports', user?.companyId, user?.employeeId],
-    queryFn: () => listDirectReports(user!.companyId, user!.employeeId),
+    queryKey: ['team', user?.companyId, user?.employeeId],
+    queryFn: () => listTeam(user!.companyId),
     enabled: Boolean(user?.employeeId),
   });
   const reportIds = new Set((reportsQuery.data ?? []).map((r) => r.id));
@@ -39,7 +39,7 @@ export default function ManagerTeam() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['leave-requests', user?.companyId] }),
   });
   const correctionMutation = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'rejected' }) => decideCorrection(id, decision, user!.companyId),
+    mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'rejected' }) => decideCorrection(id, decision),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['attendance-corrections', user?.companyId] }),
   });
 
@@ -70,6 +70,7 @@ export default function ManagerTeam() {
       </div>
 
       {error && <ErrorState message={(error as Error).message} />}
+      {(leaveMutation.error || correctionMutation.error) && <ErrorState message={((leaveMutation.error || correctionMutation.error) as Error).message} />}
       {loading && <LoadingRows />}
 
       {!loading && tab === 'Approvals' && (
@@ -143,7 +144,7 @@ export default function ManagerTeam() {
         reportsQuery.isLoading ? (
           <LoadingRows />
         ) : (reportsQuery.data?.length ?? 0) === 0 ? (
-          <EmptyState icon={<UsersIcon width={20} height={20} />} title="No direct reports" description="Employees reporting to you will appear here." />
+          <EmptyState icon={<UsersIcon width={20} height={20} />} title="No team members" description="Employees reporting to you will appear here." />
         ) : (
           <div className="flex flex-col gap-2.5">
             {(reportsQuery.data ?? []).map((e) => (

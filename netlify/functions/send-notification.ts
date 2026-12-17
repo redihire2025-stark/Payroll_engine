@@ -9,6 +9,7 @@
 
 import type { Handler } from '@netlify/functions';
 import { sendEmail } from './_shared/resend';
+import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { requireAuthenticatedUser } from './_shared/auth';
 import { json } from './_shared/http';
 import { errorMessage } from './_shared/errors';
@@ -24,11 +25,16 @@ export const handler: Handler = async (event) => {
   if (event.httpMethod !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
   try {
-    await requireAuthenticatedUser(event);
+    const userId = await requireAuthenticatedUser(event);
     const body = JSON.parse(event.body || '{}') as SendNotificationRequest;
     if (!body.to || !body.subject || !body.html) {
       return json({ error: 'to, subject and html are required' });
     }
+    // Only ever to the caller's own address: otherwise any signed-up account
+    // could use this to send arbitrary mail from our domain.
+    const { data, error } = await getSupabaseAdmin().auth.admin.getUserById(userId);
+    if (error || !data.user?.email) throw new Error('Could not load your account.');
+    if (body.to !== data.user.email) return json({ error: 'You can only send this to your own email.' });
     await sendEmail(body.to, body.subject, body.html);
     return json({ ok: true });
   } catch (err) {

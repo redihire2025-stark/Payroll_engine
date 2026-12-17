@@ -1,3 +1,4 @@
+import { openUrl } from '@/shared/lib/native';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/Button';
@@ -21,7 +22,7 @@ export function LettersPanel() {
     setError(null);
     try {
       const url = await getSignedLetterUrl(letterId);
-      window.open(url, '_blank');
+      void openUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open that letter.');
     } finally {

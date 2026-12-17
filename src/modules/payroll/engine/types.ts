@@ -27,6 +27,12 @@ export interface PayrollCalculationInput {
   otherDeductions: { code: string; label: string; amount: number }[];
   /** Annual sum of the employee's *verified* tax declaration exemptions, subtracted before the TDS slab calculation. */
   declaredExemptions?: number;
+  /** 1-12, for month-specific rules. */
+  month?: number;
+  /** Year-to-date figures so TDS is spread over what is left of the financial year. */
+  tax?: { paidTaxableToDate: number; tdsToDate: number; monthsRemaining: number; futureMonthly: number;
+    /** Earlier months of this year with no payroll here and no opening balance: assumed paid, with tax already deducted. */
+    assumedMonths?: number };
 }
 
 export interface RuleResult {

@@ -60,6 +60,8 @@ export const handler: Handler = async (event) => {
 
     if (body.action === 'revoke') {
       if (!employee.auth_user_id) return json({ error: 'This employee does not have portal access.' });
+      const { data: target } = await admin.from('user_company_roles').select('role').eq('user_id', employee.auth_user_id).eq('company_id', employee.company_id);
+      if ((target ?? []).some((r) => r.role === 'company_owner')) throw new Error('The company owner cannot be removed.');
       const { error: roleDeleteErr } = await admin
         .from('user_company_roles')
         .delete()
@@ -72,6 +74,14 @@ export const handler: Handler = async (event) => {
     }
 
     // grant
+    // HR must not be able to mint owners or admins (including for themselves).
+    const role = body.role || 'employee';
+    const HR_GRANTABLE = ['employee', 'team_lead', 'manager', 'recruiter', 'performance_admin'];
+    const { data: mine } = await admin.from('user_company_roles').select('role').eq('user_id', requestedByUserId).eq('company_id', employee.company_id);
+    const myRoles = (mine ?? []).map((r) => r.role as string);
+    if (!myRoles.includes('company_owner') && !HR_GRANTABLE.includes(role)) {
+      if (!(myRoles.includes('company_admin') && role !== 'company_owner')) throw new Error(`You cannot grant the ${role} role.`);
+    }
     if (employee.auth_user_id) return json({ error: 'This employee already has portal access.' });
     if (!body.email) return json({ error: 'email is required to grant portal access.' });
 
@@ -95,7 +105,7 @@ export const handler: Handler = async (event) => {
 
     const { error: roleInsertErr } = await admin
       .from('user_company_roles')
-      .insert({ user_id: authUserId, company_id: employee.company_id, role: body.role || 'employee', employee_id: employee.id });
+      .insert({ user_id: authUserId, company_id: employee.company_id, role, employee_id: employee.id });
     if (roleInsertErr) throw roleInsertErr;
 
     await sendEmail(

@@ -43,55 +43,10 @@ export async function listLeaveRequests(companyId: string): Promise<LeaveRequest
   });
 }
 
-async function consumeLeaveBalance(employeeId: string, leaveTypeId: string, days: number, year: number): Promise<void> {
-  const { data: existing, error: findErr } = await supabase
-    .from('leave_balances')
-    .select('id, used, opening_balance, accrued, carried_forward')
-    .eq('employee_id', employeeId)
-    .eq('leave_type_id', leaveTypeId)
-    .eq('year', year)
-    .maybeSingle();
-  if (findErr) throw findErr;
-
-  if (existing) {
-    const used = Number(existing.used) + days;
-    const closing = Number(existing.opening_balance) + Number(existing.accrued) + Number(existing.carried_forward) - used;
-    const { error } = await supabase.from('leave_balances').update({ used, closing_balance: closing }).eq('id', existing.id);
-    if (error) throw error;
-  } else {
-    // No balance row yet for this employee/type/year — vivify one at zero
-    // entitlement rather than blocking the approval; it goes negative,
-    // visibly flagging that no policy/grant has funded this leave type yet.
-    const { error } = await supabase.from('leave_balances').insert({
-      employee_id: employeeId,
-      leave_type_id: leaveTypeId,
-      year,
-      opening_balance: 0,
-      accrued: 0,
-      used: days,
-      carried_forward: 0,
-      closing_balance: -days,
-    });
-    if (error) throw error;
-  }
-}
-
 export async function updateLeaveRequestStatus(leaveRequestId: string, status: 'approved' | 'rejected'): Promise<void> {
-  const { data: request, error: fetchErr } = await supabase
-    .from('leave_requests')
-    .select('employee_id, leave_type_id, days, start_date')
-    .eq('id', leaveRequestId)
-    .single();
-  if (fetchErr) throw fetchErr;
-
-  const { error } = await supabase.from('leave_requests').update({ status }).eq('id', leaveRequestId);
+  // Authority checks and the balance update happen together in the database.
+  const { error } = await supabase.rpc('decide_leave', { p_id: leaveRequestId, p_decision: status });
   if (error) throw error;
-
-  if (status === 'approved') {
-    const year = new Date(request.start_date as string).getFullYear();
-    await consumeLeaveBalance(request.employee_id as string, request.leave_type_id as string, Number(request.days), year);
-  }
-
   await sendLeaveDecisionEmail(leaveRequestId, status).catch(() => {});
 }
 

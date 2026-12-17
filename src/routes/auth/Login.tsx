@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/shared/ui/Button';
 import { Field, Input } from '@/shared/ui/Input';
-import { useSession, landingRouteFor, type SessionUser } from '@/shared/lib/session';
-import { requestLoginOtp, verifyOtp, getMyCompanyRoles, signInWithPassword, checkMustChangePassword, setPassword } from '@/modules/identity/authService';
+import { useSession, landingRouteFor, resolveSessionUser, type SessionUser } from '@/shared/lib/session';
+import { requestLoginOtp, verifyOtp, signInWithPassword, checkMustChangePassword, setPassword } from '@/modules/identity/authService';
 
 type Step = 'email' | 'code' | 'set-password';
 type Mode = 'otp' | 'password';
@@ -31,23 +31,11 @@ export default function Login() {
 
   async function finishLogin(authUserId: string, userEmail: string) {
     // Resolve which company role(s) this account was granted — what decides Admin Console vs Employee app.
-    const roles = await getMyCompanyRoles();
-    if (roles.length === 0) {
+    const user = await resolveSessionUser(authUserId, userEmail);
+    if (!user) {
       setError("You're signed in, but no organization role is set up for this email yet. Ask your admin to grant you a portal seat.");
       return;
     }
-    const primary = roles[0];
-    const user: SessionUser = {
-      id: authUserId,
-      name: userEmail.split('@')[0],
-      email: userEmail,
-      roles: [primary.role],
-      companyId: primary.companyId,
-      companyName: primary.companyName,
-      companyLogoUrl: primary.companyLogoUrl,
-      employeeId: primary.employeeId ?? '',
-      isManager: false,
-    };
 
     if (await checkMustChangePassword(authUserId)) {
       setPendingUser(user);

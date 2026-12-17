@@ -10,6 +10,7 @@ import { Avatar } from '@/shared/ui/Avatar';
 import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { ClockIcon, PlusIcon } from '@/shared/ui/icons';
 import { useSession } from '@/shared/lib/session';
+import { istDate } from '@/shared/lib/ist';
 import {
   listCorrections,
   decideCorrection,
@@ -18,10 +19,11 @@ import {
   listShiftAssignments,
   assignShift,
 } from '@/modules/attendance/attendanceService';
+import { RosterTab, ImportTab, RulesTab } from './AttendanceExtras';
 import { listEmployeesLite } from '@/modules/employee/employeeService';
 
 const cols = '1.8fr 1fr 1fr 1fr 2fr 1fr 1.2fr';
-const tabs = ['Corrections', 'Shifts'] as const;
+const tabs = ['Corrections', 'Shifts', 'Roster', 'Import punches', 'Rules'] as const;
 
 function NewShiftModal({ companyId, onClose }: { companyId: string; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -63,7 +65,7 @@ function AssignShiftModal({ companyId, onClose }: { companyId: string; onClose: 
   const shiftsQuery = useQuery({ queryKey: ['shifts', companyId], queryFn: () => listShifts(companyId) });
   const [employeeId, setEmployeeId] = useState('');
   const [shiftId, setShiftId] = useState('');
-  const [effectiveFrom, setEffectiveFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [effectiveFrom, setEffectiveFrom] = useState(() => istDate());
   const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
     mutationFn: () => assignShift(employeeId, shiftId, effectiveFrom),
@@ -158,7 +160,7 @@ export default function Attendance() {
   const { data, isLoading, error } = useQuery({ queryKey: ['attendance-corrections', companyId], queryFn: () => listCorrections(companyId) });
 
   const decisionMutation = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'rejected' }) => decideCorrection(id, decision, companyId),
+    mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'rejected' }) => decideCorrection(id, decision),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['attendance-corrections', companyId] }),
   });
 
@@ -192,6 +194,9 @@ export default function Attendance() {
       </div>
 
       {tab === 'Shifts' && <ShiftsTab companyId={companyId} />}
+      {tab === 'Roster' && <RosterTab companyId={companyId} />}
+      {tab === 'Import punches' && <ImportTab companyId={companyId} />}
+      {tab === 'Rules' && <RulesTab companyId={companyId} />}
 
       {tab === 'Corrections' && (
       <Card>

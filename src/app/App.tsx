@@ -14,6 +14,7 @@ import Dashboard from '@/routes/admin/Dashboard';
 import Employees from '@/routes/admin/Employees';
 import EmployeeDetail from '@/routes/admin/EmployeeDetail';
 import Attendance from '@/routes/admin/Attendance';
+import MonthEnd from '@/routes/admin/MonthEnd';
 import Leave from '@/routes/admin/Leave';
 import Salary from '@/routes/admin/Salary';
 import PayrollRuns from '@/routes/admin/PayrollRuns';
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="employees/:id" element={<EmployeeDetail />} />
             <Route path="attendance" element={<Attendance />} />
             <Route path="leave" element={<Leave />} />
+            <Route path="month-end" element={<MonthEnd />} />
             <Route path="salary" element={<Salary />} />
             <Route path="payroll" element={<PayrollRuns />} />
             <Route path="payroll/:id" element={<PayrollRunDetail />} />

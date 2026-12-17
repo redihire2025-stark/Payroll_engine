@@ -9,9 +9,11 @@ import { Avatar } from '@/shared/ui/Avatar';
 import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { formatINR } from '@/shared/lib/format';
 import { getPayrollRun, listPayrollItems } from '@/modules/payroll/payrollService';
-import { advancePayrollRun, sendBackToDraft } from '@/modules/payroll/runPayroll';
+import { advancePayrollRun, sendBackToDraft, executePayrollRun } from '@/modules/payroll/runPayroll';
 import { generatePayslipsForRun } from '@/modules/payslip/payslipService';
 import { useSession } from '@/shared/lib/session';
+import { callNetlifyFunction } from '@/shared/lib/netlifyFunctions';
+import { downloadText } from '@/shared/lib/download';
 
 const STEPS = ['Draft', 'Calculating', 'Calculated', 'Under Review', 'Approved', 'Locked', 'Paid'];
 const STATUS_INDEX: Record<string, number> = { draft: 0, calculating: 1, calculated: 2, under_review: 3, approved: 4, locked: 5, paid: 6, cancelled: 0 };
@@ -32,8 +34,23 @@ export default function PayrollRunDetail() {
     mutationFn: () => sendBackToDraft(id!),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payroll-run', id] }),
   });
+  const recalcMutation = useMutation({
+    mutationFn: () => executePayrollRun(id!, user!.companyId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['payroll-run', id] });
+      queryClient.invalidateQueries({ queryKey: ['payroll-items', id] });
+    },
+  });
   const payslipsMutation = useMutation({
     mutationFn: () => generatePayslipsForRun(id!, user!.companyId),
+  });
+
+  const filesMutation = useMutation({
+    mutationFn: async (kind: 'bank' | 'pf' | 'esi') => {
+      const file = await callNetlifyFunction<{ filename: string; content: string; missing: string[] }>('payroll-files', { runId: id, kind });
+      await downloadText(file.filename, file.content);
+      return file.missing;
+    },
   });
 
   const run = runQuery.data;
@@ -81,6 +98,31 @@ export default function PayrollRunDetail() {
             )}
           </div>
         </div>
+        {['approved', 'locked', 'paid'].includes(run.status) && (
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-border-soft px-6 py-3">
+            {(['bank', 'pf', 'esi'] as const).map((k) => (
+              <Button key={k} size="sm" variant="secondary" disabled={filesMutation.isPending} onClick={() => filesMutation.mutate(k)}>
+                {k === 'bank' ? 'Bank file' : k === 'pf' ? 'PF ECR file' : 'ESI file'}
+              </Button>
+            ))}
+            {filesMutation.data?.map((m) => <span key={m} className="text-[12px] text-warning">{m}</span>)}
+            {filesMutation.error && <span className="text-[12px] text-danger">{(filesMutation.error as Error).message}</span>}
+          </div>
+        )}
+        {(advanceMutation.error || sendBackMutation.error) && (
+          <div className="border-t border-border-soft px-6 py-3 text-[12.5px] text-danger">
+            {((advanceMutation.error || sendBackMutation.error) as Error).message}
+          </div>
+        )}
+        {run.status === 'draft' && (
+          <div className="border-t border-border-soft px-6 py-3">
+            <Button size="sm" variant="primary" disabled={recalcMutation.isPending} onClick={() => recalcMutation.mutate()}>
+              {recalcMutation.isPending ? 'Calculating…' : 'Calculate'}
+            </Button>
+            {recalcMutation.error && <span className="ml-3 text-[12.5px] text-danger">{(recalcMutation.error as Error).message}</span>}
+            {recalcMutation.data?.warnings.map((w) => <p key={w} className="mt-1 text-[12px] text-warning">{w}</p>)}
+          </div>
+        )}
         {payslipsMutation.isSuccess && (
           <div className="border-t border-border-soft px-6 py-3 text-[12.5px] text-success">
             Generated {payslipsMutation.data.generated} payslip(s){payslipsMutation.data.alreadyExisted > 0 ? `, ${payslipsMutation.data.alreadyExisted} already existed` : ''}.

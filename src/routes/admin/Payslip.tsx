@@ -1,3 +1,4 @@
+import { openUrl } from '@/shared/lib/native';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -5,18 +6,14 @@ import { Button } from '@/shared/ui/Button';
 import { DownloadIcon } from '@/shared/ui/icons';
 import { EmptyState, ErrorState } from '@/shared/ui/EmptyState';
 import { PayslipDocument } from '@/modules/payslip/PayslipDocument';
-import { useSession } from '@/shared/lib/session';
-import { getCompany } from '@/modules/company/companyService';
 import { getEmployee } from '@/modules/employee/employeeService';
 import { getPayrollRun, getPayrollItemForEmployee } from '@/modules/payroll/payrollService';
 import { getPayslipIdForItem, getSignedPayslipUrl } from '@/modules/payslip/payslipService';
 
 export default function Payslip() {
   const { id, employeeId } = useParams();
-  const { user } = useSession();
   const [downloading, setDownloading] = useState(false);
 
-  const companyQuery = useQuery({ queryKey: ['company', user!.companyId], queryFn: () => getCompany(user!.companyId) });
   const employeeQuery = useQuery({ queryKey: ['employee', employeeId], queryFn: () => getEmployee(employeeId!), enabled: Boolean(employeeId) });
   const runQuery = useQuery({ queryKey: ['payroll-run', id], queryFn: () => getPayrollRun(id!), enabled: Boolean(id) });
   const itemQuery = useQuery({
@@ -35,24 +32,23 @@ export default function Payslip() {
     setDownloading(true);
     try {
       const url = await getSignedPayslipUrl(payslipIdQuery.data);
-      window.open(url, '_blank');
+      void openUrl(url);
     } finally {
       setDownloading(false);
     }
   }
 
-  const error = companyQuery.error || employeeQuery.error || runQuery.error || itemQuery.error;
-  const loading = companyQuery.isLoading || employeeQuery.isLoading || runQuery.isLoading || itemQuery.isLoading;
+  const error = employeeQuery.error || runQuery.error || itemQuery.error;
+  const loading = employeeQuery.isLoading || runQuery.isLoading || itemQuery.isLoading;
 
   if (error) return <ErrorState message={(error as Error).message} />;
   if (loading) return <div className="text-[13px] text-text-faint">Loading…</div>;
 
-  const company = companyQuery.data;
   const employee = employeeQuery.data;
   const run = runQuery.data;
   const item = itemQuery.data;
 
-  if (!company || !employee || !run || !item) {
+  if (!employee || !run || !item) {
     return <EmptyState title="Payslip not available" description="This payslip hasn't been generated yet, or this payroll run hasn't been calculated for this employee." />;
   }
 
@@ -73,8 +69,8 @@ export default function Payslip() {
         )}
       </div>
 
-      <div className="mx-auto w-full max-w-2xl shadow-card rounded-xl">
-        <PayslipDocument company={company} employee={employee} run={run} item={item} />
+      <div className="mx-auto w-full max-w-3xl shadow-card overflow-hidden rounded-xl">
+        <PayslipDocument runId={run.id} employeeId={employee.id} />
       </div>
     </div>
   );

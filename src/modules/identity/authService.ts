@@ -70,10 +70,15 @@ export interface ResolvedCompanyRole {
  * e.g. because supabase/migrations/*.sql haven't been applied to the linked
  * project yet — callers must not treat "no schema" the same as "no roles".
  */
-export async function getMyCompanyRoles(): Promise<ResolvedCompanyRole[]> {
+export async function getMyCompanyRoles(userId?: string): Promise<ResolvedCompanyRole[]> {
+  const id = userId ?? (await supabase.auth.getSession()).data.session?.user.id;
+  if (!id) return [];
+  // Filter by user: admins can read everyone's roles, so without this an admin
+  // could be signed in with another person's role.
   const { data, error } = await supabase
     .from('user_company_roles')
-    .select('company_id, role, employee_id, companies:company_id (name, logo_url)');
+    .select('company_id, role, employee_id, companies:company_id (name, logo_url)')
+    .eq('user_id', id);
   if (error) throw error;
 
   return (data ?? []).map((row) => {

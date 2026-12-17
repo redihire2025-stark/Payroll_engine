@@ -22,6 +22,13 @@ export async function listEmployeesLite(companyId: string): Promise<EmployeeLite
   });
 }
 
+/** Everyone below the signed-in person in the reporting line, direct or indirect. */
+export async function listTeam(companyId: string): Promise<EmployeeLite[]> {
+  const { data, error } = await supabase.rpc('my_team', { p_company: companyId });
+  if (error) throw error;
+  return ((data ?? []) as { id: string; code: string; name: string }[]);
+}
+
 export async function listDirectReports(companyId: string, managerId: string): Promise<EmployeeLite[]> {
   const { data, error } = await supabase
     .from('employees')
@@ -183,6 +190,7 @@ export interface SaveBankDetailsInput {
   panNumber?: string;
   pfNumber?: string;
   uan?: string;
+  esiNumber?: string;
 }
 
 /** Encrypts account number + PAN server-side before storing — see netlify/functions/employee-bank-details.ts. */

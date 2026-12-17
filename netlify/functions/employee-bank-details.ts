@@ -23,6 +23,7 @@ interface BankDetailsRequest {
   panNumber?: string;
   pfNumber?: string;
   uan?: string;
+  esiNumber?: string;
 }
 
 async function assertRequesterIsAdmin(admin: ReturnType<typeof getSupabaseAdmin>, requestedByUserId: string, companyId: string) {
@@ -107,6 +108,13 @@ export const handler: Handler = async (event) => {
         p_pf_number: body.pfNumber?.trim() ?? '',
         p_uan: body.uan?.trim() ?? '',
       });
+      if (error) throw error;
+    }
+
+    if (body.esiNumber?.trim()) {
+      const { error } = await admin
+        .from('employee_statutory_profiles')
+        .upsert({ employee_id: employee.id, esi_number: body.esiNumber.trim() }, { onConflict: 'employee_id' });
       if (error) throw error;
     }
 

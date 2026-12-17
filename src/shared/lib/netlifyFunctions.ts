@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { apiBase } from './native';
 
 /**
  * Calls a Netlify Function at /.netlify/functions/<name>. Same-origin with
@@ -18,7 +19,7 @@ export async function callNetlifyFunction<T>(name: string, body: Record<string, 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
 
-  const res = await fetch(`/.netlify/functions/${name}`, {
+  const res = await fetch(`${apiBase}/.netlify/functions/${name}`, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),

@@ -1,5 +1,8 @@
 # Deployment Runbook
 
+> Current steps, including the new migrations, seed accounts and Android app, are in
+> [docs/SETUP.md](docs/SETUP.md). The notes below are older.
+
 Everything in this repo is written and committed, but **nothing has been
 applied to your live Supabase project or verified on your live Netlify
 site yet** — the session that wrote this code has no network access to

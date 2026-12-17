@@ -39,6 +39,14 @@ export const handler: Handler = async (event) => {
       }
     }
 
+    // Rate limit: stops mail flooding and repeated fresh codes for guessing.
+    const { count } = await admin
+      .from('otp_codes')
+      .select('id', { count: 'exact', head: true })
+      .eq('email', email)
+      .gte('created_at', new Date(Date.now() - 15 * 60 * 1000).toISOString());
+    if ((count ?? 0) >= 5) return json({ error: 'Too many codes requested. Try again in 15 minutes.' });
+
     const code = generateCode();
     const codeHash = hashCode(code);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();

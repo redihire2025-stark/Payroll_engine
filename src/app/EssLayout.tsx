@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useSession } from '@/shared/lib/session';
-import { HomeIcon, ClockIcon, CalendarIcon, FileTextIcon, ReceiptIcon, LogOutIcon } from '@/shared/ui/icons';
+import { HomeIcon, ClockIcon, CalendarIcon, FileTextIcon, ReceiptIcon, LogOutIcon, UsersIcon } from '@/shared/ui/icons';
 import { Avatar } from '@/shared/ui/Avatar';
 import { OrgLogo } from '@/shared/ui/OrgLogo';
 
@@ -32,7 +32,8 @@ export default function EssLayout() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
   const profileTab = { to: '/app/profile', label: 'Profile', icon: () => <Avatar name={user?.name ?? 'U'} size={20} />, end: false };
-  const allTabs = [...tabs, profileTab];
+  const teamTab = { to: '/app/team', label: 'Team', icon: UsersIcon, end: false };
+  const allTabs = [...tabs, ...(user?.isManager ? [teamTab] : []), profileTab];
 
   async function handleLogout() {
     await logout();
@@ -78,6 +79,8 @@ export default function EssLayout() {
 
       <div className="flex w-full max-w-[430px] flex-col bg-bg shadow-2xl md:max-w-[1400px] md:px-8 md:py-8 md:shadow-none">
         <div className="flex-1 overflow-y-auto pb-20 md:pb-0">
+          {/* phones have no sidebar, so sign-out lives here */}
+          <button onClick={handleLogout} className="ml-auto mr-5 mt-3 block text-[11.5px] font-semibold text-text-faint md:hidden">Sign out</button>
           <Outlet />
         </div>
         <nav className="fixed bottom-0 z-10 flex w-full max-w-[430px] items-stretch border-t border-border bg-white/95 backdrop-blur md:hidden">

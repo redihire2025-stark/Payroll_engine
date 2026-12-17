@@ -9,10 +9,7 @@
 // rule-tracked for them at all, per 0002/Task 21) — an employee with no
 // shift assignment isn't being attendance-tracked and is left alone.
 //
-// Limitation: there's no weekly-off/roster configuration in the schema
-// yet, so Saturdays and Sundays are hardcoded as non-working days here
-// rather than marking every weekend absent, which would be actively
-// wrong. A real weekly-off policy feature would replace this.
+// Weekly offs, holidays and roster overrides come from is_off_day() in SQL.
 //
 // Runs as the service role (Netlify's scheduler invokes it directly, not
 // a signed-in user) — background_jobs RLS doesn't apply to service-role
@@ -24,19 +21,13 @@ import { json } from './_shared/http';
 import { errorMessage } from './_shared/errors';
 
 function yesterday(): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
+  // yesterday in India, where the working day is defined
+  return new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
 export const handler: Handler = async () => {
   const admin = getSupabaseAdmin();
   const targetDate = yesterday();
-  const dayOfWeek = new Date(`${targetDate}T00:00:00Z`).getUTCDay(); // 0 = Sunday, 6 = Saturday
-
-  if (dayOfWeek === 0 || dayOfWeek === 6) {
-    return json({ ok: true, skipped: 'weekend' });
-  }
 
   const { data: companies, error: companiesErr } = await admin.from('companies').select('id').eq('status', 'active');
   if (companiesErr) return json({ error: errorMessage(companiesErr) }, 500);
@@ -53,13 +44,6 @@ export const handler: Handler = async () => {
     const jobId = jobRow?.id as string | undefined;
 
     try {
-      const { data: holiday } = await admin.from('holidays').select('id').eq('company_id', companyId).eq('date', targetDate).maybeSingle();
-      if (holiday) {
-        if (jobId) await admin.from('background_jobs').update({ status: 'succeeded', result: { skipped: 'holiday' }, finished_at: new Date().toISOString() }).eq('id', jobId);
-        summary.push({ companyId, markedAbsent: 0 });
-        continue;
-      }
-
       const { data: assignments, error: assignErr } = await admin
         .from('shift_assignments')
         .select('employee_id, employees!inner(company_id, status)')
@@ -80,6 +64,10 @@ export const handler: Handler = async () => {
           .eq('work_date', targetDate)
           .maybeSingle();
         if (existing) continue;
+
+        const { data: off, error: offErr } = await admin.rpc('is_off_day', { c: companyId, emp: employeeId, d: targetDate });
+        if (offErr) throw offErr;
+        if (off) continue;
 
         const { data: onLeave } = await admin
           .from('leave_requests')

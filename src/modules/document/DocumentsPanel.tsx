@@ -1,3 +1,4 @@
+import { openUrl } from '@/shared/lib/native';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/Button';
@@ -38,7 +39,7 @@ export function DocumentsPanel({ employeeId, canVerify = false }: { employeeId: 
     setOpeningId(documentId);
     try {
       const url = await getSignedDocumentUrl(documentId);
-      window.open(url, '_blank');
+      void openUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open that document.');
     } finally {

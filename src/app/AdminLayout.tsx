@@ -32,6 +32,7 @@ const nav = [
   { to: '/admin/company', label: 'Company', icon: BuildingIcon },
   { to: '/admin/employees', label: 'Employees', icon: UsersIcon },
   { to: '/admin/attendance', label: 'Attendance', icon: ClockIcon },
+  { to: '/admin/month-end', label: 'Month End', icon: CalendarIcon },
   { to: '/admin/leave', label: 'Leave', icon: CalendarIcon },
   { to: '/admin/salary', label: 'Salary', icon: WalletIcon },
   { to: '/admin/payroll', label: 'Payroll', icon: BanknoteIcon },
@@ -68,7 +69,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </div>
           <span className="text-[15px] font-bold tracking-tight text-text">Payroll OS</span>
         </div>
-        <nav className="flex flex-col gap-0.5 overflow-y-auto">
+        <nav className="flex max-h-[calc(100vh-190px)] flex-col gap-0.5 overflow-y-auto">
+          {user?.employeeId && (
+            <NavLink to="/app" onClick={onNavigate} className="rounded-lg bg-accent-soft px-2.5 py-2 text-[13.5px] font-semibold text-accent">
+              My attendance &amp; payslips
+            </NavLink>
+          )}
           {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -91,7 +97,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <Avatar name={user?.name ?? 'Guest'} size={30} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold text-text">{user?.name}</div>
-          <div className="text-[11.5px] text-text-faint">Payroll Admin · Sign out</div>
+          <div className="text-[11.5px] text-text-faint">Sign out</div>
         </div>
       </button>
     </div>

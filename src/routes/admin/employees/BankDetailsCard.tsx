@@ -17,7 +17,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 export function BankDetailsCard({ employeeId }: { employeeId: string }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ bankName: '', ifsc: '', accountNumber: '', panNumber: '', pfNumber: '', uan: '' });
+  const [form, setForm] = useState({ bankName: '', ifsc: '', accountNumber: '', panNumber: '', pfNumber: '', uan: '', esiNumber: '' });
   const [error, setError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -30,7 +30,7 @@ export function BankDetailsCard({ employeeId }: { employeeId: string }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['employee-bank-details', employeeId] });
       setEditing(false);
-      setForm({ bankName: '', ifsc: '', accountNumber: '', panNumber: '', pfNumber: '', uan: '' });
+      setForm({ bankName: '', ifsc: '', accountNumber: '', panNumber: '', pfNumber: '', uan: '', esiNumber: '' });
     },
     onError: (err) => setError(err instanceof Error ? err.message : 'Could not save these details.'),
   });
@@ -61,6 +61,7 @@ export function BankDetailsCard({ employeeId }: { employeeId: string }) {
           </Field>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="PF Number"><Input value={form.pfNumber} onChange={(e) => setForm((f) => ({ ...f, pfNumber: e.target.value }))} placeholder={data?.pfNumber ?? 'e.g. APHYD25933...'} /></Field>
+            <Field label="ESI number"><Input value={form.esiNumber} onChange={(e) => setForm((f) => ({ ...f, esiNumber: e.target.value }))} /></Field>
             <Field label="PF UAN"><Input value={form.uan} onChange={(e) => setForm((f) => ({ ...f, uan: e.target.value }))} placeholder={data?.uan ?? 'e.g. 101636370003'} /></Field>
           </div>
           {error && <p className="text-[12px] text-danger">{error}</p>}

@@ -9,9 +9,8 @@ import { createPayrollRun, executePayrollRun } from '@/modules/payroll/runPayrol
 
 function monthBounds(monthValue: string): { start: string; end: string } {
   const [year, month] = monthValue.split('-').map(Number);
-  const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 0);
-  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+  // UTC on purpose: local midnight in India is the previous day in UTC.
+  return { start: `${monthValue}-01`, end: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) };
 }
 
 export function NewPayrollRunModal({ onClose }: { onClose: () => void }) {
@@ -20,7 +19,9 @@ export function NewPayrollRunModal({ onClose }: { onClose: () => void }) {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [runType, setRunType] = useState<'regular' | 'off_cycle' | 'fnf'>('regular');
   const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<{ processed: number; skipped: number } | null>(null);
+  const [summary, setSummary] = useState<{ processed: number; notes: string[] } | null>(null);
+
+  const [runId, setRunId] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -32,12 +33,12 @@ export function NewPayrollRunModal({ onClose }: { onClose: () => void }) {
         runType,
         createdBy: user!.id,
       });
-      const result = await executePayrollRun(runId, user!.companyId, user!.id);
+      const result = await executePayrollRun(runId, user!.companyId);
       return { runId, result };
     },
     onSuccess: ({ runId, result }) => {
-      setSummary({ processed: result.processed, skipped: result.skipped.length });
-      setTimeout(() => navigate(`/admin/payroll/${runId}`), 1200);
+      setSummary({ processed: result.processed, notes: [...result.warnings, ...result.skipped.map((x) => x.reason)] });
+      setRunId(runId);
     },
     onError: (err) => setError(err instanceof Error ? err.message : 'Could not run payroll.'),
   });
@@ -47,8 +48,12 @@ export function NewPayrollRunModal({ onClose }: { onClose: () => void }) {
       {summary ? (
         <div className="flex flex-col items-center gap-2 py-4 text-center">
           <p className="text-[14px] font-semibold text-text">Calculated for {summary.processed} employee{summary.processed === 1 ? '' : 's'}</p>
-          {summary.skipped > 0 && <p className="text-[12.5px] text-warning">{summary.skipped} skipped — no salary structure assigned</p>}
-          <p className="text-[12px] text-text-faint">Opening the run…</p>
+          {summary.notes.length > 0 && (
+            <ul className="max-h-48 w-full overflow-y-auto text-left text-[12px] text-warning">
+              {summary.notes.map((n, i) => <li key={i}>• {n}</li>)}
+            </ul>
+          )}
+          <Button variant="primary" onClick={() => navigate(`/admin/payroll/${runId}`)}>Open run</Button>
         </div>
       ) : (
         <form

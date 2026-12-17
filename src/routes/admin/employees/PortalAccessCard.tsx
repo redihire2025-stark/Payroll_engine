@@ -9,10 +9,11 @@ import type { EmployeeDetailRecord } from '@/modules/employee/employeeService';
 import { useSession, type Role } from '@/shared/lib/session';
 
 const GRANTABLE_ROLES: Role[] = [
-  'employee', 'manager', 'hr_admin', 'payroll_admin', 'finance', 'recruiter', 'performance_admin', 'company_admin',
+  'employee', 'team_lead', 'manager', 'hr_admin', 'payroll_admin', 'finance', 'recruiter', 'performance_admin', 'company_admin',
 ];
 const ROLE_LABELS: Record<Role, string> = {
-  employee: 'Employee', manager: 'Manager', hr_admin: 'HR Admin', payroll_admin: 'Payroll Admin',
+  employee: 'Employee', team_lead: 'Team Lead',
+  manager: 'Manager', hr_admin: 'HR Admin', payroll_admin: 'Payroll Admin',
   finance: 'Finance', recruiter: 'Recruiter', performance_admin: 'Performance Admin',
   company_admin: 'Company Admin', company_owner: 'Company Owner',
 };

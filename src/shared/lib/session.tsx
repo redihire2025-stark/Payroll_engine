@@ -4,7 +4,7 @@ import { getMyCompanyRoles } from '@/modules/identity/authService';
 
 export type Role =
   | 'company_owner' | 'company_admin' | 'hr_admin' | 'payroll_admin' | 'finance'
-  | 'manager' | 'recruiter' | 'performance_admin' | 'employee';
+  | 'manager' | 'team_lead' | 'recruiter' | 'performance_admin' | 'employee';
 
 const ADMIN_CONSOLE_ROLES: Role[] = ['company_owner', 'company_admin', 'hr_admin', 'payroll_admin', 'finance', 'recruiter', 'performance_admin'];
 
@@ -54,8 +54,8 @@ async function resolveDisplayName(employeeId: string | null, email: string): Pro
   return name || email.split('@')[0];
 }
 
-async function resolveSessionUser(authUserId: string, email: string): Promise<SessionUser | null> {
-  const roles = await getMyCompanyRoles();
+export async function resolveSessionUser(authUserId: string, email: string): Promise<SessionUser | null> {
+  const roles = await getMyCompanyRoles(authUserId);
   if (roles.length === 0) return null;
   const primary = roles[0];
   const name = await resolveDisplayName(primary.employeeId, email);
@@ -68,7 +68,7 @@ async function resolveSessionUser(authUserId: string, email: string): Promise<Se
     companyName: primary.companyName,
     companyLogoUrl: primary.companyLogoUrl,
     employeeId: primary.employeeId ?? '',
-    isManager: false,
+    isManager: primary.role === 'manager' || primary.role === 'team_lead',
   };
 }
 

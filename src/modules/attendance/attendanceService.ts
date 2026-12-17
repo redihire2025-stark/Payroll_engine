@@ -1,6 +1,7 @@
 import { supabase } from '@/shared/lib/supabaseClient';
 import { listEmployeesLite } from '@/modules/employee/employeeService';
-import { evaluatePunchIn, evaluatePunchOut, type ShiftDef } from './rules';
+import { IST_OFFSET, istDate, istTime } from '@/shared/lib/ist';
+import { currentPosition } from '@/shared/lib/native';
 
 export interface CorrectionRow {
   id: string;
@@ -34,59 +35,17 @@ export async function listCorrections(companyId: string): Promise<CorrectionRow[
     id: r.id as string,
     employeeId: r.employee_id as string,
     employeeName: nameById.get(r.employee_id as string) ?? 'Unknown',
-    date: (r.requested_check_in as string | null)?.slice(0, 10) ?? '',
-    requestedIn: (r.requested_check_in as string | null)?.slice(11, 16) ?? null,
-    requestedOut: (r.requested_check_out as string | null)?.slice(11, 16) ?? null,
+    date: r.requested_check_in ? istDate(new Date(r.requested_check_in as string)) : '',
+    requestedIn: istTime(r.requested_check_in as string | null),
+    requestedOut: istTime(r.requested_check_out as string | null),
     reason: r.reason as string,
     status: r.status as CorrectionRow['status'],
   }));
 }
 
-export async function decideCorrection(correctionId: string, decision: 'approved' | 'rejected', companyId: string): Promise<void> {
-  const { data: correction, error: fetchErr } = await supabase
-    .from('attendance_corrections')
-    .select('id, employee_id, requested_check_in, requested_check_out')
-    .eq('id', correctionId)
-    .single();
-  if (fetchErr) throw fetchErr;
-
-  const { error: statusErr } = await supabase.from('attendance_corrections').update({ status: decision }).eq('id', correctionId);
-  if (statusErr) throw statusErr;
-
-  if (decision !== 'approved' || !correction.requested_check_in) return;
-
-  const workDate = (correction.requested_check_in as string).slice(0, 10);
-  const { data: existing, error: findErr } = await supabase
-    .from('attendance_records')
-    .select('id')
-    .eq('employee_id', correction.employee_id)
-    .eq('work_date', workDate)
-    .maybeSingle();
-  if (findErr) throw findErr;
-
-  if (existing) {
-    const { error } = await supabase
-      .from('attendance_records')
-      .update({
-        check_in_at: correction.requested_check_in,
-        check_out_at: correction.requested_check_out,
-        is_manual_entry: true,
-        status: 'present',
-      })
-      .eq('id', existing.id);
-    if (error) throw error;
-  } else {
-    const { error } = await supabase.from('attendance_records').insert({
-      company_id: companyId,
-      employee_id: correction.employee_id,
-      work_date: workDate,
-      check_in_at: correction.requested_check_in,
-      check_out_at: correction.requested_check_out,
-      is_manual_entry: true,
-      status: 'present',
-    });
-    if (error) throw error;
-  }
+export async function decideCorrection(correctionId: string, decision: 'approved' | 'rejected'): Promise<void> {
+  const { error } = await supabase.rpc('decide_correction', { p_id: correctionId, p_decision: decision });
+  if (error) throw error;
 }
 
 export interface TodayAttendance {
@@ -95,92 +54,25 @@ export interface TodayAttendance {
   checkOut: string | null;
 }
 
-function todayDate(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export async function getTodayAttendance(employeeId: string): Promise<TodayAttendance> {
+  // An open punch from a night shift still counts as "today".
+  const since = istDate(new Date(Date.now() - 20 * 3600_000));
   const { data, error } = await supabase
     .from('attendance_records')
-    .select('id, check_in_at, check_out_at')
+    .select('id, work_date, check_in_at, check_out_at')
     .eq('employee_id', employeeId)
-    .eq('work_date', todayDate())
-    .maybeSingle();
+    .gte('work_date', since)
+    .order('work_date', { ascending: false });
   if (error) throw error;
-  return { id: (data?.id as string) ?? null, checkIn: (data?.check_in_at as string) ?? null, checkOut: (data?.check_out_at as string) ?? null };
+  const row = (data ?? []).find((r) => r.work_date === istDate() || (r.check_in_at && !r.check_out_at));
+  return { id: (row?.id as string) ?? null, checkIn: (row?.check_in_at as string) ?? null, checkOut: (row?.check_out_at as string) ?? null };
 }
 
-async function getEffectiveShift(employeeId: string, date: string): Promise<ShiftDef | null> {
-  const { data, error } = await supabase
-    .from('shift_assignments')
-    .select('shifts(start_time, end_time, grace_minutes)')
-    .eq('employee_id', employeeId)
-    .lte('effective_from', date)
-    .or(`effective_to.is.null,effective_to.gte.${date}`)
-    .order('effective_from', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  const shift = data?.shifts as unknown as { start_time: string; end_time: string; grace_minutes: number } | null;
-  if (!shift) return null;
-  return { startTime: shift.start_time, endTime: shift.end_time, graceMinutes: shift.grace_minutes };
-}
-
-export async function punchIn(companyId: string, employeeId: string): Promise<void> {
-  const { data: existing, error: findErr } = await supabase
-    .from('attendance_records')
-    .select('id, check_in_at')
-    .eq('employee_id', employeeId)
-    .eq('work_date', todayDate())
-    .maybeSingle();
-  if (findErr) throw findErr;
-
-  const now = new Date();
-  const shift = await getEffectiveShift(employeeId, todayDate());
-  const { status, lateMinutes } = evaluatePunchIn(shift, now);
-
-  if (existing) {
-    if (existing.check_in_at) return;
-    const { error } = await supabase
-      .from('attendance_records')
-      .update({ check_in_at: now.toISOString(), check_in_source: 'web', status, late_minutes: lateMinutes })
-      .eq('id', existing.id);
-    if (error) throw error;
-    return;
-  }
-
-  const { error } = await supabase.from('attendance_records').insert({
-    company_id: companyId,
-    employee_id: employeeId,
-    work_date: todayDate(),
-    check_in_at: now.toISOString(),
-    check_in_source: 'web',
-    status,
-    late_minutes: lateMinutes,
-  });
-  if (error) throw error;
-}
-
-export async function punchOut(employeeId: string): Promise<void> {
-  const { data: existing, error: findErr } = await supabase
-    .from('attendance_records')
-    .select('id, check_in_at, check_out_at, late_minutes')
-    .eq('employee_id', employeeId)
-    .eq('work_date', todayDate())
-    .maybeSingle();
-  if (findErr) throw findErr;
-  if (!existing || !existing.check_in_at) throw new Error('Punch in before punching out.');
-  if (existing.check_out_at) return;
-
-  const now = new Date();
-  const shift = await getEffectiveShift(employeeId, todayDate());
-  const { status, overtimeMinutes } = evaluatePunchOut(shift, new Date(existing.check_in_at as string), now, Number(existing.late_minutes) > 0);
-
-  const { error } = await supabase
-    .from('attendance_records')
-    .update({ check_out_at: now.toISOString(), status, overtime_minutes: overtimeMinutes })
-    .eq('id', existing.id);
-  if (error) throw error;
+/** The database decides the time, the shift and whether you are inside the office area. */
+export async function punch(action: 'in' | 'out'): Promise<void> {
+  const position = await currentPosition();
+  const { error } = await supabase.rpc('punch', { p_action: action, p_lat: position?.lat ?? null, p_lng: position?.lng ?? null });
+  if (error) throw new Error(error.message);
 }
 
 export interface CreateCorrectionInput {
@@ -194,8 +86,8 @@ export interface CreateCorrectionInput {
 export async function createCorrection(input: CreateCorrectionInput): Promise<void> {
   const { error } = await supabase.from('attendance_corrections').insert({
     employee_id: input.employeeId,
-    requested_check_in: `${input.date}T${input.checkInTime}:00`,
-    requested_check_out: `${input.date}T${input.checkOutTime}:00`,
+    requested_check_in: `${input.date}T${input.checkInTime}:00${IST_OFFSET}`,
+    requested_check_out: `${input.date}T${input.checkOutTime}:00${IST_OFFSET}`,
     reason: input.reason,
   });
   if (error) throw error;
@@ -219,9 +111,9 @@ export async function listMyCorrections(employeeId: string): Promise<MyCorrectio
   if (error) throw error;
   return (data ?? []).map((r) => ({
     id: r.id as string,
-    date: (r.requested_check_in as string | null)?.slice(0, 10) ?? '',
-    requestedIn: (r.requested_check_in as string | null)?.slice(11, 16) ?? null,
-    requestedOut: (r.requested_check_out as string | null)?.slice(11, 16) ?? null,
+    date: r.requested_check_in ? istDate(new Date(r.requested_check_in as string)) : '',
+    requestedIn: istTime(r.requested_check_in as string | null),
+    requestedOut: istTime(r.requested_check_out as string | null),
     reason: r.reason as string,
     status: r.status as MyCorrectionRow['status'],
   }));
@@ -245,8 +137,8 @@ export async function listMyAttendance(employeeId: string, monthStart: string, m
   if (error) throw error;
   return (data ?? []).map((r) => ({
     date: r.work_date as string,
-    checkIn: (r.check_in_at as string | null)?.slice(11, 16) ?? null,
-    checkOut: (r.check_out_at as string | null)?.slice(11, 16) ?? null,
+    checkIn: istTime(r.check_in_at as string | null),
+    checkOut: istTime(r.check_out_at as string | null),
     status: r.status as string,
   }));
 }

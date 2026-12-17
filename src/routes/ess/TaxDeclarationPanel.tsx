@@ -1,3 +1,4 @@
+import { openUrl } from '@/shared/lib/native';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, type BadgeTone } from '@/shared/ui/Badge';
@@ -65,7 +66,7 @@ export function TaxDeclarationPanel() {
     setOpeningId(letterId);
     try {
       const url = await getSignedForm16Url(letterId);
-      window.open(url, '_blank');
+      void openUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open that document.');
     } finally {

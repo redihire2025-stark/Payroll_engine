@@ -26,7 +26,9 @@ function findComponent(components: SalaryComponentInput[], code: string): number
  */
 export function applyRuleSets(input: PayrollCalculationInput, prorated: SalaryComponentInput[]): RuleResult[] {
   const gross = computeGross(prorated);
-  const basic = findComponent(prorated, 'BASIC');
+  const basic = findComponent(prorated, 'BASIC') + findComponent(prorated, 'DA');
+  const fullGross = computeGross(input.salaryComponents);
+  const taxableNow = prorated.filter((c) => c.type === 'earning' && c.isTaxable).reduce((s, c) => s + c.amount, 0);
   const results: RuleResult[] = [];
 
   for (const rule of input.ruleSets) {
@@ -34,22 +36,28 @@ export function applyRuleSets(input: PayrollCalculationInput, prorated: SalaryCo
     if (rule.ruleKey === 'epf') {
       results.push(calculateEpf({ basicPlusDa: basic }, rule.config as unknown as EpfConfig));
     } else if (rule.ruleKey === 'esi') {
-      results.push(calculateEsi({ grossWage: gross }, rule.config as unknown as EsiConfig));
+      results.push(calculateEsi({ grossWage: gross, fullGrossWage: fullGross }, rule.config as unknown as EsiConfig));
     } else if (rule.ruleKey === 'professional_tax') {
       const cfg = rule.config as unknown as ProfessionalTaxConfig;
-      results.push(calculateProfessionalTax({ grossWage: gross }, cfg));
+      results.push(calculateProfessionalTax({ grossWage: gross, month: input.month }, cfg));
     } else if (rule.ruleKey === 'tds') {
       const cfg = rule.config as unknown as TdsConfig;
-      results.push(
-        calculateTds(
+      const tax = input.tax;
+      const annual = tax
+        ? tax.paidTaxableToDate + taxableNow + tax.futureMonthly * (tax.monthsRemaining - 1 + (tax.assumedMonths ?? 0))
+        : taxableNow * 12;
+      const assumed = tax?.assumedMonths ?? 0;
+      const result = calculateTds(
           {
-            projectedAnnualTaxableIncome: Math.max(0, gross * 12 - (input.declaredExemptions ?? 0)),
-            monthsRemainingInYear: 12,
-            tdsAlreadyDeductedThisYear: 0,
+            projectedAnnualTaxableIncome: Math.max(0, annual - (input.declaredExemptions ?? 0)),
+            monthsRemainingInYear: (tax?.monthsRemaining ?? 12) + assumed,
+            tdsAlreadyDeductedThisYear: tax?.tdsToDate ?? 0,
           },
           cfg
-        )
-      );
+        );
+      // the assumed months' share was (we presume) deducted by the old payroll
+      if (assumed) result.employeeAmount = Math.round(Math.max(0, (result.trace.annualTax as number) - (tax?.tdsToDate ?? 0)) / ((tax?.monthsRemaining ?? 12) + assumed));
+      results.push(result);
     }
   }
   return results;

@@ -1,0 +1,101 @@
+import { describe, it, expect } from 'vitest';
+import { calculateTds } from '../rules/tds';
+import { calculateProfessionalTax } from '../rules/professionalTax';
+import { NEW_REGIME, OLD_REGIME, professionalTaxFor } from '../rules/statutory';
+import { summarisePeriod, monthsRemainingInFy, type PeriodInput } from '../period';
+import { calculatePayrollItem } from '../engine/pipeline';
+import { gratuity, completedYears, leaveEncashment } from '../fnf';
+import { csv, ecrText } from '../exports';
+import { parsePunchCsv } from '@/modules/attendance/punchCsv';
+
+const tax = (income: number, config = NEW_REGIME) =>
+  calculateTds({ projectedAnnualTaxableIncome: income, monthsRemainingInYear: 12, tdsAlreadyDeductedThisYear: 0 }, config).trace.annualTax;
+
+describe('income tax', () => {
+  it('is zero up to ₹12.75 lakh salary in the new regime', () => {
+    expect(tax(1200000)).toBe(0);
+    expect(tax(1275000)).toBe(0);
+  });
+  it('gives marginal relief just above the rebate limit', () => {
+    expect(tax(1285000)).toBe(10400); // ₹10,000 over, plus 4% cess
+  });
+  it('uses slabs beyond the relief zone', () => {
+    // taxable 17,00,000: 20k + 40k + 60k + 20k = 1,40,000, +4%
+    expect(tax(1775000)).toBe(145600);
+  });
+  it('applies the old regime rebate', () => {
+    expect(tax(550000, OLD_REGIME)).toBe(0);
+    expect(tax(1050000, OLD_REGIME)).toBe(117000);
+  });
+  it('limits surcharge just above ₹50 lakh', () => {
+    const below = tax(5000000 + 75000) as number;
+    const above = tax(5010000 + 75000) as number;
+    expect(above - below).toBeLessThanOrEqual(10400);
+  });
+});
+
+describe('Karnataka professional tax', () => {
+  const config = professionalTaxFor('Karnataka')!;
+  const pt = (grossWage: number, month: number) => calculateProfessionalTax({ grossWage, month }, config).employeeAmount;
+  it('starts at ₹25,000 with ₹300 in February', () => {
+    expect([pt(24999, 1), pt(25000, 1), pt(25000, 2), pt(20000, 2)]).toEqual([0, 200, 300, 0]);
+  });
+  it('is not applied to unknown states', () => expect(professionalTaxFor('Goa')).toBeNull());
+});
+
+const base: PeriodInput = {
+  start: '2026-12-01', end: '2026-12-31', joinedOn: '2025-01-01', exitedOn: null,
+  weeklyOffs: [0, 6], holidays: new Set(['2026-12-25']), roster: new Map(), attendance: new Map(), leaves: [],
+};
+
+describe('pay period', () => {
+  it('counts absent, half day and unpaid leave, but not paid leave, weekends or holidays', () => {
+    const s = summarisePeriod({
+      ...base,
+      attendance: new Map([['2026-12-01', 'absent'], ['2026-12-02', 'half_day'], ['2026-12-05', 'absent']]),
+      leaves: [{ start: '2026-12-03', end: '2026-12-03', paid: false }, { start: '2026-12-04', end: '2026-12-04', paid: true }],
+    });
+    expect(s.lopDays).toBe(2.5);
+    expect(s.paidLeave).toBe(1);
+    expect(s.workingDays).toBe(22);
+  });
+  it('pays a mid-month joiner from the joining date', () => {
+    expect(summarisePeriod({ ...base, joinedOn: '2026-12-16' }).payableDays).toBe(16);
+  });
+  it('lets the roster override a weekend', () => {
+    expect(summarisePeriod({ ...base, roster: new Map([['2026-12-05', false]]) }).workingDays).toBe(23);
+  });
+  it('counts months left in the financial year', () => {
+    expect([monthsRemainingInFy('2026-04-30'), monthsRemainingInFy('2026-12-31'), monthsRemainingInFy('2027-03-31')]).toEqual([12, 4, 1]);
+  });
+});
+
+describe('settlement and files', () => {
+  it('pays gratuity only from five years', () => {
+    expect(completedYears('2020-01-01', '2026-12-31')).toBe(7);
+    expect(gratuity(26000, '2023-01-01', '2026-12-31')).toBe(0);
+    expect(gratuity(26000, '2020-01-01', '2025-01-01')).toBe(75000);
+    expect(leaveEncashment(30000, 10)).toBe(10000);
+  });
+  it('splits PF into pension and provident fund', () => {
+    expect(ecrText([{ uan: '100', name: 'A B', gross: 30000, pfWage: 15000, employeePf: 1800, ncpDays: 0 }])).toBe('100#~#A B#~#30000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#0#~#0');
+  });
+  it('neutralises spreadsheet formulas in CSV', () => expect(csv([['=1+1', -5]])).toBe("'=1+1,-5"));
+  it('parses a device export', () => {
+    const r = parsePunchCsv('code,date,in,out\nE1,2026-12-01,09:30,18:30\nbad');
+    expect(r.rows).toHaveLength(1);
+    expect(r.bad).toEqual([3]);
+  });
+});
+
+describe('mid-year adoption', () => {
+  it('deducts a twelfth of annual tax when earlier months have no records', () => {
+    const r = calculatePayrollItem({
+      employeeId: 'a', salaryComponents: [{ code: 'BASIC', name: 'Basic', type: 'earning', amount: 144000, isTaxable: true }],
+      attendance: { workingDays: 31, presentDays: 31, paidLeaveDays: 0, lopDays: 0 }, otherDeductions: [],
+      ruleSets: [{ ruleKey: 'tds', enabled: true, config: NEW_REGIME as unknown as Record<string, unknown> }],
+      tax: { paidTaxableToDate: 0, tdsToDate: 0, monthsRemaining: 4, futureMonthly: 144000, assumedMonths: 8 },
+    });
+    expect(r.statutory[0].employeeAmount).toBe(11319);
+  });
+});

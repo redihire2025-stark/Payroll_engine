@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       migration:
-        description: "Migration filename (e.g. 0008_extended_rls_policies.sql), or 'all' to run 0001-0006 in order"
+        description: "Migration filename (e.g. 0008_extended_rls_policies.sql), or 'all' for every file in order (empty database only)"
         required: true
         default: "all"
       pg_host:
@@ -48,9 +48,9 @@ jobs:
         run: |
           set -e
           if [ "${{ inputs.migration }}" = "all" ]; then
-            for f in 0001_core_schema.sql 0002_attendance_leave_salary.sql 0003_payroll.sql 0004_rls.sql 0005_org_branding_and_seats.sql 0006_company_letterhead.sql; do
+            for f in supabase/migrations/*.sql; do
               echo "=== Running $f ==="
-              node scripts/run-migration.mjs "supabase/migrations/$f"
+              node scripts/run-migration.mjs "$f"
             done
           else
             node scripts/run-migration.mjs "supabase/migrations/${{ inputs.migration }}"

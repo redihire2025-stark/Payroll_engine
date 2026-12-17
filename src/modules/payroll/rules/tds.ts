@@ -10,6 +10,8 @@ export interface TdsConfig {
   standardDeduction: number;
   cessPercent: number; // e.g. 4
   slabs: TdsSlab[]; // ascending, cumulative-bracket style
+  rebate?: { incomeLimit: number; maxAmount: number; marginalRelief: boolean }; // section 87A
+  surcharge?: { above: number; percent: number }[];
 }
 
 export interface TdsContext {
@@ -35,7 +37,20 @@ function slabTax(income: number, slabs: TdsSlab[]): number {
 
 export function calculateTds(ctx: TdsContext, config: TdsConfig): RuleResult {
   const taxableIncome = Math.max(0, ctx.projectedAnnualTaxableIncome - config.standardDeduction);
-  const baseTax = slabTax(taxableIncome, config.slabs);
+  let baseTax = slabTax(taxableIncome, config.slabs);
+  const rebate = config.rebate;
+  if (rebate) {
+    if (taxableIncome <= rebate.incomeLimit) baseTax = Math.max(0, baseTax - rebate.maxAmount);
+    // just over the limit, tax can never exceed the income above the limit
+    else if (rebate.marginalRelief) baseTax = Math.min(baseTax, taxableIncome - rebate.incomeLimit);
+  }
+  const bands = config.surcharge ?? [];
+  const band = [...bands].reverse().find((b) => taxableIncome > b.above);
+  if (band) {
+    const lowerPercent = bands[bands.indexOf(band) - 1]?.percent ?? 0;
+    const atThreshold = slabTax(band.above, config.slabs) * (1 + lowerPercent / 100);
+    baseTax = Math.min(baseTax * (1 + band.percent / 100), atThreshold + (taxableIncome - band.above)); // marginal relief
+  }
   const cess = baseTax * (config.cessPercent / 100);
   const annualTax = Math.round(baseTax + cess);
   const remainingTax = Math.max(0, annualTax - ctx.tdsAlreadyDeductedThisYear);

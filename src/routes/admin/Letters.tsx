@@ -1,3 +1,4 @@
+import { openUrl } from '@/shared/lib/native';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/shared/ui/Card';
@@ -168,7 +169,7 @@ function GeneratedTab({ companyId }: { companyId: string }) {
     setError(null);
     try {
       const url = await getSignedLetterUrl(letterId);
-      window.open(url, '_blank');
+      void openUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open that letter.');
     } finally {

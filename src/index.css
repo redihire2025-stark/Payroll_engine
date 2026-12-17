@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face { font-family: 'PayslipUbuntu'; font-weight: 400; src: url('/fonts/Ubuntu-Regular.ttf'); }
+@font-face { font-family: 'PayslipUbuntu'; font-weight: 700; src: url('/fonts/Ubuntu-Bold.ttf'); }
+
+
 body {
   @apply bg-bg text-text antialiased;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;

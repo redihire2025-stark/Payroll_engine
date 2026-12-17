@@ -4,12 +4,13 @@ import { ChevronLeftIcon, ChevronRightIcon, ClockIcon } from '@/shared/ui/icons'
 import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { Badge, type BadgeTone } from '@/shared/ui/Badge';
 import { useSession } from '@/shared/lib/session';
+import { istDate } from '@/shared/lib/ist';
 import { listMyAttendance, listMyCorrections, createCorrection } from '@/modules/attendance/attendanceService';
 
 function monthBounds(date: Date) {
   const start = new Date(date.getFullYear(), date.getMonth(), 1);
   const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+  return { start: start.toLocaleDateString('en-CA'), end: end.toLocaleDateString('en-CA') };
 }
 
 const STATUS_TONE: Record<string, BadgeTone> = {
@@ -32,7 +33,7 @@ export default function EssAttendance() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<(typeof tabs)[number]>('History');
   const [requesting, setRequesting] = useState(false);
-  const [form, setForm] = useState({ date: new Date().toISOString().slice(0, 10), checkInTime: '09:30', checkOutTime: '18:30', reason: '' });
+  const [form, setForm] = useState({ date: istDate(), checkInTime: '09:30', checkOutTime: '18:30', reason: '' });
   const [error, setError] = useState<string | null>(null);
 
   const { data, isLoading, error: listError } = useQuery({

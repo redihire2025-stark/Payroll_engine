@@ -4,14 +4,15 @@ import { Avatar } from '@/shared/ui/Avatar';
 import { EmptyState, ErrorState } from '@/shared/ui/EmptyState';
 import { BellIcon, ClockIcon, CalendarIcon, FileTextIcon, ReceiptIcon, HelpCircleIcon, ChevronRightIcon } from '@/shared/ui/icons';
 import { useSession } from '@/shared/lib/session';
+import { istDate } from '@/shared/lib/ist';
 import { leaveStyle } from '@/shared/lib/leaveStyle';
 import { listMyLeaveBalances } from '@/modules/leave/leaveService';
-import { getTodayAttendance, punchIn, punchOut } from '@/modules/attendance/attendanceService';
+import { getTodayAttendance, punch } from '@/modules/attendance/attendanceService';
 import { listHolidays } from '@/modules/company/holidayService';
 
 function formatTime(iso: string | null): string | null {
   if (!iso) return null;
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 }
 
 function greeting(): string {
@@ -55,11 +56,11 @@ export default function EssHome() {
   });
 
   const punchInMutation = useMutation({
-    mutationFn: () => punchIn(companyId!, employeeId!),
+    mutationFn: () => punch('in'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['today-attendance', employeeId] }),
   });
   const punchOutMutation = useMutation({
-    mutationFn: () => punchOut(employeeId!),
+    mutationFn: () => punch('out'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['today-attendance', employeeId] }),
   });
 
@@ -84,7 +85,7 @@ export default function EssHome() {
   if (checkedOut) statusLabel = `Clocked out at ${formatTime(today!.checkOut)} · in at ${formatTime(today!.checkIn)}`;
 
   const todayStr = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = istDate();
   const nextHoliday = (holidaysQuery.data ?? []).filter((h) => h.date >= todayIso).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 
   return (
@@ -132,6 +133,10 @@ export default function EssHome() {
           )}
         </div>
       </div>
+
+      {(punchInMutation.error || punchOutMutation.error) && (
+        <p className="rounded-xl border border-danger/30 bg-danger-soft px-5 py-4 text-[13px] text-danger">{((punchInMutation.error || punchOutMutation.error) as Error).message}</p>
+      )}
 
       <div className="grid grid-cols-4 gap-2.5">
         {QUICK_ACTIONS.map(({ label, icon: Icon, to }) => (
