@@ -12,15 +12,15 @@ on:
       migration:
         description: "Migration filename (e.g. 0008_extended_rls_policies.sql), or 'all' for every file in order (empty database only)"
         required: true
-        default: "all"
+        default: "choose-a-file.sql"
       pg_host:
         description: "DB host. GitHub runners lack IPv6 egress, and db.<ref>.supabase.co often resolves to IPv6-only — use the Session Pooler host from Supabase Dashboard > Project Settings > Database (e.g. aws-0-<region>.pooler.supabase.com) instead."
         required: true
-        default: "db.opnomzejmppuxjrnspox.supabase.co"
+        default: "aws-1-ap-southeast-1.pooler.supabase.com"
       pg_user:
         description: "DB user. Plain 'postgres' for a direct connection; 'postgres.<project-ref>' when using the pooler host."
         required: true
-        default: "postgres"
+        default: "postgres.opnomzejmppuxjrnspox"
       pg_port:
         description: "DB port. 5432 for direct connection or Session Pooler; 6543 for Transaction Pooler."
         required: true
@@ -48,6 +48,8 @@ jobs:
         run: |
           set -e
           if [ "${{ inputs.migration }}" = "all" ]; then
+            # Never replay every migration over a database that is already set up.
+            node -e "const {Client}=require('pg');(async()=>{const c=new Client();await c.connect();const r=await c.query(\"select to_regclass('public.companies') t\");await c.end();if(r.rows[0].t){console.error('Database already has tables. Run one migration file instead of all.');process.exit(1)}})().catch(e=>{console.error(e.message);process.exit(1)})"
             for f in supabase/migrations/*.sql; do
               echo "=== Running $f ==="
               node scripts/run-migration.mjs "$f"
