@@ -10,14 +10,14 @@ import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { formatINR } from '@/shared/lib/format';
 import { getPayrollRun, listPayrollItems } from '@/modules/payroll/payrollService';
 import { advancePayrollRun, sendBackToDraft, executePayrollRun } from '@/modules/payroll/runPayroll';
-import { generatePayslipsForRun } from '@/modules/payslip/payslipService';
+import { downloadPayslipPdf, generatePayslipsForRun } from '@/modules/payslip/payslipService';
 import { useSession } from '@/shared/lib/session';
 import { callNetlifyFunction } from '@/shared/lib/netlifyFunctions';
 import { downloadText } from '@/shared/lib/download';
 
 const STEPS = ['Draft', 'Calculating', 'Calculated', 'Under Review', 'Approved', 'Locked', 'Paid'];
 const STATUS_INDEX: Record<string, number> = { draft: 0, calculating: 1, calculated: 2, under_review: 3, approved: 4, locked: 5, paid: 6, cancelled: 0 };
-const cols = '1.8fr 1fr 1fr 0.6fr';
+const cols = '1.8fr 1fr 1fr 0.9fr';
 
 export default function PayrollRunDetail() {
   const { id } = useParams();
@@ -166,8 +166,9 @@ export default function PayrollRunDetail() {
                 </div>
                 <div className="text-right font-mono-num text-text-muted">{formatINR(item.grossEarnings)}</div>
                 <div className="text-right font-mono-num font-semibold text-text">{formatINR(item.netPay)}</div>
-                <div className="text-right">
+                <div className="flex items-center justify-end gap-3">
                   <Link to={`/admin/payroll/${run.id}/payslip/${item.employeeId}`} className="text-accent">View</Link>
+                  <button type="button" className="font-medium text-accent" onClick={() => void downloadPayslipPdf(run.id, item.employeeId).catch((e) => window.alert(e instanceof Error ? e.message : 'Could not create that PDF.'))}>PDF</button>
                 </div>
               </div>
             ))}
