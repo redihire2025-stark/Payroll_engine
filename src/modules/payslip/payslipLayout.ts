@@ -39,8 +39,9 @@ export function layoutPayslip(m: PayslipModel): { ops: Op[]; height: number } {
   const solid = (y: number, color: string) => ops.push({ type: 'rect', x: 27.8, y, w: 556.4, h: 0.75, fill: color });
 
   // header
-  const nameX = m.logoUrl ? 99 : 36;
-  if (m.logoUrl) ops.push({ type: 'logo', x: 36, y: 22, w: 54, h: 30, url: m.logoUrl });
+  const logoW = Math.min(130, Math.max(30, 30 * (m.logoRatio ?? 1.8)));
+  const nameX = m.logoUrl ? 36 + logoW + 9 : 36;
+  if (m.logoUrl) ops.push({ type: 'logo', x: 36, y: 22, w: logoW, h: 30, url: m.logoUrl });
   text(nameX, 24.2, m.companyName, DARK, 14.95, { bold: true });
   text(nameX, 42.9, m.companyLocation, GRAY);
   text(576.7, 24.6, 'Payslip For the Month', GRAY, 9.72, { anchor: 'end' });

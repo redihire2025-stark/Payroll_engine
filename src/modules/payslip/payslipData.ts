@@ -7,6 +7,17 @@ const one = (v: any): Row | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? n
 
 const components = (rows: Row[] | null): PayslipComponent[] => (rows ?? []).map((r) => ({ code: r.component_code as string, amount: Number(r.amount) }));
 
+/** Width / height of the logo image, so a wide banner logo gets a wide box. Undefined if it cannot be loaded. */
+function measureLogo(url: string): Promise<number | undefined> {
+  if (typeof Image === 'undefined') return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : undefined);
+    img.onerror = () => resolve(undefined);
+    img.src = url;
+  });
+}
+
 /** Reads with the caller's own permissions: staff see anyone in their company, employees only themselves. */
 export async function loadPayslipModel(runId: string, employeeId: string): Promise<PayslipModel | null> {
   const { data: run, error: runErr } = await supabase.from('payroll_runs').select('company_id, period_start, period_end, paid_at').eq('id', runId).maybeSingle();
@@ -43,7 +54,8 @@ export async function loadPayslipModel(runId: string, employeeId: string): Promi
   const e = employee.data as Row;
   const profile = one(e.employee_profiles);
   const statutory = one(e.employee_statutory_profiles);
-  return buildPayslipModel({
+  const logoUrl = company.data.logo_url as string | null;
+  const model = buildPayslipModel({
     company: { name: company.data.name as string, state: company.data.state as string | null, logoUrl: company.data.logo_url as string | null },
     employee: {
       name: [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || (e.employee_code as string),
@@ -64,4 +76,5 @@ export async function loadPayslipModel(runId: string, employeeId: string): Promi
     current: { earnings: components(item.payroll_earnings), deductions: components(item.payroll_deductions) },
     previous: previous.map((i) => ({ earnings: components(i.payroll_earnings), deductions: components(i.payroll_deductions) })),
   });
+  return { ...model, logoRatio: logoUrl ? await measureLogo(logoUrl) : undefined };
 }

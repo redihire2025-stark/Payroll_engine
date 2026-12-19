@@ -8,6 +8,8 @@ export interface PayslipModel {
   companyName: string;
   companyLocation: string;
   logoUrl: string | null;
+  /** Logo width / height, when known. */
+  logoRatio?: number;
   month: string;
   summary: [string, string][];
   paidDays: number;
