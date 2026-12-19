@@ -3,6 +3,7 @@ const COMPONENT_LABELS: Record<string, string> = {
   BASIC: 'Basic',
   HRA: 'House Rent Allowance',
   SPECIAL_ALLOWANCE: 'Special Allowance',
+  SPECIAL: 'Special Allowance',
   CONVEYANCE: 'Conveyance Allowance',
   PERFORMANCE_BONUS: 'Performance Bonus',
   epf: 'EPF Contribution',
