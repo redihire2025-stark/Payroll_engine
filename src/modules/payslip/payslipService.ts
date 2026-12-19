@@ -4,6 +4,7 @@ import { buildPayslipPdf } from './generatePayslipPdf';
 import { loadPayslipModel } from './payslipData';
 import { sendPayslipReadyEmail } from '@/modules/notifications/notificationService';
 import { runAsJob } from '@/modules/jobs/jobService';
+import { saveFile } from '@/shared/lib/native';
 
 export interface GeneratePayslipsResult {
   generated: number;
@@ -72,4 +73,14 @@ export async function getPayslipIdForItem(payrollItemId: string): Promise<string
 export async function getSignedPayslipUrl(payslipId: string): Promise<string> {
   const { url } = await callNetlifyFunction<{ url: string }>('get-payslip-url', { payslipId });
   return url;
+}
+
+/** Builds the payslip PDF on this device from the saved figures, so it works whether or not a stored copy exists. */
+export async function downloadPayslipPdf(runId: string, employeeId: string): Promise<void> {
+  const model = await loadPayslipModel(runId, employeeId);
+  if (!model) throw new Error('This payslip is not available yet.');
+  const { jsPDF } = await import('jspdf');
+  const doc = await buildPayslipPdf(new jsPDF({ unit: 'pt', format: 'letter' }), model);
+  const safe = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  await saveFile(doc.output('blob'), `Payslip-${safe(model.summary.find(([k]) => k === 'Employee Name')?.[1] ?? 'employee')}-${safe(model.month)}.pdf`);
 }

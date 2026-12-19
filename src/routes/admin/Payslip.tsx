@@ -1,4 +1,3 @@
-import { openUrl } from '@/shared/lib/native';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -8,7 +7,7 @@ import { EmptyState, ErrorState } from '@/shared/ui/EmptyState';
 import { PayslipDocument } from '@/modules/payslip/PayslipDocument';
 import { getEmployee } from '@/modules/employee/employeeService';
 import { getPayrollRun, getPayrollItemForEmployee } from '@/modules/payroll/payrollService';
-import { getPayslipIdForItem, getSignedPayslipUrl } from '@/modules/payslip/payslipService';
+import { downloadPayslipPdf } from '@/modules/payslip/payslipService';
 
 export default function Payslip() {
   const { id, employeeId } = useParams();
@@ -21,18 +20,15 @@ export default function Payslip() {
     queryFn: () => getPayrollItemForEmployee(id!, employeeId!),
     enabled: Boolean(id && employeeId),
   });
-  const payslipIdQuery = useQuery({
-    queryKey: ['payslip-id', itemQuery.data?.id],
-    queryFn: () => getPayslipIdForItem(itemQuery.data!.id),
-    enabled: Boolean(itemQuery.data?.id),
-  });
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   async function handleDownload() {
-    if (!payslipIdQuery.data) return;
     setDownloading(true);
+    setDownloadError(null);
     try {
-      const url = await getSignedPayslipUrl(payslipIdQuery.data);
-      void openUrl(url);
+      await downloadPayslipPdf(id!, employeeId!);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Could not create that PDF.');
     } finally {
       setDownloading(false);
     }
@@ -58,17 +54,12 @@ export default function Payslip() {
         <div className="text-[12.5px] text-text-faint">
           <Link to="/admin/payroll" className="text-accent">Payroll</Link> / {run.periodStart} – {run.periodEnd} / {employee.name}
         </div>
-        {payslipIdQuery.data ? (
-          <Button variant="primary" size="sm" icon={<DownloadIcon width={15} height={15} />} disabled={downloading} onClick={handleDownload}>
-            {downloading ? 'Opening…' : 'Download PDF'}
+                  <Button variant="primary" size="sm" icon={<DownloadIcon width={15} height={15} />} disabled={downloading} onClick={handleDownload}>
+            {downloading ? 'Preparing…' : 'Download PDF'}
           </Button>
-        ) : (
-          <a href={`/print/payslip/${run.id}/${employee.id}`} target="_blank" rel="noreferrer">
-            <Button variant="secondary" size="sm" icon={<DownloadIcon width={15} height={15} />}>Print / Save as PDF</Button>
-          </a>
-        )}
       </div>
 
+      {downloadError && <p className="text-[12.5px] text-danger">{downloadError}</p>}
       <div className="mx-auto w-full max-w-3xl shadow-card overflow-hidden rounded-xl">
         <PayslipDocument runId={run.id} employeeId={employee.id} />
       </div>

@@ -1,4 +1,3 @@
-import { openUrl } from '@/shared/lib/native';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -6,7 +5,7 @@ import { DownloadIcon, FileTextIcon } from '@/shared/ui/icons';
 import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { useSession } from '@/shared/lib/session';
 import { listMyPayslips } from '@/modules/payroll/payrollService';
-import { getSignedPayslipUrl } from '@/modules/payslip/payslipService';
+import { downloadPayslipPdf } from '@/modules/payslip/payslipService';
 import { PayslipDocument } from '@/modules/payslip/PayslipDocument';
 
 function periodLabel(periodStart: string, periodEnd: string): string {
@@ -39,13 +38,11 @@ export default function EssPayslips() {
   async function handleDownload() {
     if (!selected) return;
     setDownloadError(null);
-    if (!selected.payslipId) return;
     setDownloading(true);
     try {
-      const url = await getSignedPayslipUrl(selected.payslipId);
-      void openUrl(url);
+      await downloadPayslipPdf(selected.runId, user!.employeeId);
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : 'Could not open that payslip.');
+      setDownloadError(err instanceof Error ? err.message : 'Could not create that PDF.');
     } finally {
       setDownloading(false);
     }
@@ -69,26 +66,15 @@ export default function EssPayslips() {
                 <option key={p.runId} value={p.runId}>{periodLabel(p.periodStart, p.periodEnd)}</option>
               ))}
             </select>
-            {selected?.payslipId ? (
+            {selected && (
               <button
                 onClick={handleDownload}
                 disabled={downloading}
                 className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-[12.5px] font-semibold text-white transition-transform active:scale-95 disabled:opacity-50"
               >
                 <DownloadIcon width={15} height={15} />
-                {downloading ? 'Opening…' : 'Download'}
+                {downloading ? 'Preparing…' : 'Download PDF'}
               </button>
-            ) : (
-              selected && (
-                <Link
-                  to={`/print/payslip/${selected.runId}/${user?.employeeId}`}
-                  target="_blank"
-                  className="flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-2 text-[12.5px] font-semibold text-text-muted"
-                >
-                  <DownloadIcon width={15} height={15} />
-                  View
-                </Link>
-              )
             )}
           </div>
         )}
