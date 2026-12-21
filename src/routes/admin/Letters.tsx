@@ -15,6 +15,9 @@ import {
   previewLetter,
   generateLetter,
   listCompanyLetters,
+  uploadLetter,
+  deleteLetter,
+  validateLetterFile,
   getSignedLetterUrl,
   type LetterTemplateRow,
   type LetterType,
@@ -111,6 +114,47 @@ function GenerateLetterModal({ companyId, template, onClose }: { companyId: stri
   );
 }
 
+function UploadLetterModal({ companyId, onClose }: { companyId: string; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const employeesQuery = useQuery({ queryKey: ['employees-lite', companyId], queryFn: () => listEmployeesLite(companyId) });
+  const [employeeId, setEmployeeId] = useState('');
+  const [title, setTitle] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const mutation = useMutation({
+    mutationFn: () => uploadLetter(companyId, employeeId, title, file!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['company-letters', companyId] });
+      onClose();
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : 'Could not upload the letter.'),
+  });
+  function pick(f: File | null) {
+    setFile(f);
+    setError(f ? validateLetterFile(f) : null);
+  }
+  return (
+    <Modal title="Upload a letter" onClose={onClose}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); setError(null); mutation.mutate(); }}>
+        <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
+          <option value="">Select employee…</option>
+          {(employeesQuery.data ?? []).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}
+        </Select>
+        <Input placeholder="Title, e.g. Increment letter, Jan 2027" value={title} onChange={(e) => setTitle(e.target.value)} required />
+        <input type="file" accept="application/pdf,.pdf" onChange={(e) => pick(e.target.files?.[0] ?? null)} className="text-[12.5px]" required />
+        <p className="text-[11px] text-text-faint">PDF only, up to 10 MB. The employee can download it from their Letters page.</p>
+        {error && <p className="text-[12.5px] text-danger">{error}</p>}
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={!employeeId || !title.trim() || !file || Boolean(file && validateLetterFile(file)) || mutation.isPending}>
+            {mutation.isPending ? 'Uploading…' : 'Upload'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function TemplatesTab({ companyId }: { companyId: string }) {
   const queryClient = useQueryClient();
   const [showNew, setShowNew] = useState(false);
@@ -160,6 +204,12 @@ function TemplatesTab({ companyId }: { companyId: string }) {
 }
 
 function GeneratedTab({ companyId }: { companyId: string }) {
+  const queryClient = useQueryClient();
+  const [showUpload, setShowUpload] = useState(false);
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => deleteLetter(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['company-letters', companyId] }),
+  });
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { data, isLoading, error: listError } = useQuery({ queryKey: ['company-letters', companyId], queryFn: () => listCompanyLetters(companyId) });
@@ -178,6 +228,10 @@ function GeneratedTab({ companyId }: { companyId: string }) {
   }
 
   return (
+    <div className="flex flex-col gap-4">
+    <Button size="sm" variant="secondary" icon={<PlusIcon width={14} height={14} />} onClick={() => setShowUpload(true)} className="self-start">
+      Upload letter
+    </Button>
     <Card>
       {listError && <div className="px-5 pt-4"><ErrorState message={(listError as Error).message} /></div>}
       {error && <p className="px-5 pt-2 text-[12px] text-danger">{error}</p>}
@@ -194,13 +248,20 @@ function GeneratedTab({ companyId }: { companyId: string }) {
               <div className="font-medium text-text">{l.title}</div>
               <div className="text-[11.5px] text-text-faint">{l.employeeName} · {new Date(l.generatedAt).toLocaleDateString()}</div>
             </div>
-            <Button size="sm" variant="secondary" disabled={openingId === l.id} onClick={() => handleOpen(l.id)}>
-              {openingId === l.id ? 'Opening…' : 'View PDF'}
-            </Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" disabled={openingId === l.id} onClick={() => handleOpen(l.id)}>
+                {openingId === l.id ? 'Opening…' : 'View PDF'}
+              </Button>
+              <Button size="sm" variant="secondary" disabled={removeMutation.isPending} onClick={() => { if (window.confirm(`Remove "${l.title}" for ${l.employeeName}? They will no longer see it.`)) removeMutation.mutate(l.id); }}>
+                Remove
+              </Button>
+            </div>
           </div>
         ))
       )}
     </Card>
+    {showUpload && <UploadLetterModal companyId={companyId} onClose={() => setShowUpload(false)} />}
+    </div>
   );
 }
 
@@ -213,7 +274,7 @@ export default function Letters() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-[22px] font-bold text-text">Letters</h1>
-        <p className="mt-0.5 text-[13px] text-text-faint">Templates and generated employee letters</p>
+        <p className="mt-0.5 text-[13px] text-text-faint">Upload letters to employees, or generate them from templates</p>
       </div>
 
       <div className="flex gap-1 border-b border-border">

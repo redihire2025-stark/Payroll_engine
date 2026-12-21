@@ -145,3 +145,48 @@ export async function getSignedLetterUrl(letterId: string): Promise<string> {
   const { url } = await callNetlifyFunction<{ url: string }>('get-letter-url', { letterId });
   return url;
 }
+
+export const MAX_LETTER_BYTES = 10 * 1024 * 1024;
+
+/** Checks an uploaded letter before it is sent; returns a message, or null when it is fine. */
+export function validateLetterFile(file: { name: string; type: string; size: number }): string | null {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (!isPdf) return 'Only PDF files can be uploaded.';
+  if (file.size === 0) return 'That file is empty.';
+  if (file.size > MAX_LETTER_BYTES) return 'That file is larger than 10 MB.';
+  return null;
+}
+
+/** Stores a ready-made PDF (for example an increment letter HR emailed) against an employee. */
+export async function uploadLetter(companyId: string, employeeId: string, title: string, file: File): Promise<void> {
+  const problem = validateLetterFile(file);
+  if (problem) throw new Error(problem);
+  const cleanTitle = title.trim();
+  if (!cleanTitle) throw new Error('Enter a title for the letter.');
+
+  const storagePath = `${companyId}/${employeeId}/upload-${Date.now()}.pdf`;
+  const { error: uploadErr } = await supabase.storage.from('employee-letters').upload(storagePath, file, { contentType: 'application/pdf' });
+  if (uploadErr) throw uploadErr;
+
+  const { error: insertErr } = await supabase.from('employee_letters').insert({
+    company_id: companyId,
+    employee_id: employeeId,
+    template_id: null,
+    title: cleanTitle,
+    rendered_body: '',
+    storage_path: storagePath,
+  });
+  if (insertErr) {
+    await supabase.storage.from('employee-letters').remove([storagePath]);
+    throw insertErr;
+  }
+}
+
+/** Removes a wrongly uploaded or generated letter, and its file. */
+export async function deleteLetter(letterId: string): Promise<void> {
+  const { data, error } = await supabase.from('employee_letters').select('storage_path').eq('id', letterId).single();
+  if (error) throw error;
+  const { error: delErr } = await supabase.from('employee_letters').delete().eq('id', letterId);
+  if (delErr) throw delErr;
+  await supabase.storage.from('employee-letters').remove([data.storage_path as string]);
+}

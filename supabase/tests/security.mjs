@@ -30,6 +30,13 @@ for(const sig of ['punch','decide_correction','decide_leave','import_punches','s
 async function as(uid,label,sql,expect){await db.exec(`set test.uid='${uid}'; set role authenticated`);
  let ok,msg='';try{const r=await db.query(sql);ok=(r.rows.length+(r.affectedRows??0))>0}catch(e){ok=false;msg=e.message}
  await db.exec('reset role'); const pass=ok===expect; if(!pass)fails++; console.log(pass?'PASS':'FAIL',label,msg)}
+await db.exec(`grant usage on schema storage to authenticated; grant select,insert,delete on storage.objects to authenticated; insert into storage.objects(bucket_id,name) values('employee-letters','${C}/${emp[4]}/upload-1.pdf')`);
+await as(E,'employee cannot add a letter',`insert into employee_letters(company_id,employee_id,title,rendered_body,storage_path) values('${C}','${emp[4]}','x','','p')`,false);
+await as(H,'HR uploads a letter (no template)',`insert into employee_letters(company_id,employee_id,template_id,title,rendered_body,storage_path) values('${C}','${emp[4]}',null,'Increment letter','','${C}/${emp[4]}/upload-1.pdf')`,true);
+await as(E,'employee sees their own letter',`select 1 from employee_letters where employee_id='${emp[4]}'`,true);
+await as(T,'team lead cannot see the employee letter',`select 1 from employee_letters where employee_id='${emp[4]}'`,false);
+await as(E,'employee cannot delete a letter file',`delete from storage.objects where bucket_id='employee-letters' returning 1`,false);
+await as(H,'HR can delete a letter file',`delete from storage.objects where bucket_id='employee-letters' returning 1`,true);
 await as(E,'employee cannot insert attendance',`insert into attendance_records(company_id,employee_id,work_date) values('${C}','${emp[4]}','2026-12-01')`,false);
 await as(E,'employee punches in',`select punch('in')`,true);
 await as(E,'employee punches out',`select punch('out')`,true);
