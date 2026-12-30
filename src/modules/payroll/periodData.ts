@@ -8,6 +8,7 @@ export interface PeriodEmployee {
   name: string;
   joinedOn: string;
   exitedOn: string | null;
+  employmentType: string;
 }
 
 type Row = Record<string, unknown>;
@@ -30,7 +31,7 @@ async function paged(build: (from: number, to: number) => PromiseLike<{ data: un
 
 export async function loadPeriodData(companyId: string, start: string, end: string) {
   const [emps, settings, holidays, roster, attendance, leaves] = await Promise.all([
-    all(supabase.from('employees').select('id, employee_code, date_of_joining, date_of_exit, employee_profiles(first_name, last_name)').eq('company_id', companyId).order('employee_code')),
+    all(supabase.from('employees').select('id, employee_code, date_of_joining, date_of_exit, employment_type, employee_profiles(first_name, last_name)').eq('company_id', companyId).order('employee_code')),
     all(supabase.from('company_settings').select('weekly_offs').eq('company_id', companyId)),
     all(supabase.from('holidays').select('date, is_optional').eq('company_id', companyId).gte('date', start).lte('date', end)),
     paged((a, b) => supabase.from('roster_entries').select('employee_id, work_date, is_off').eq('company_id', companyId).gte('work_date', start).lte('work_date', end).order('id').range(a, b)),
@@ -46,6 +47,7 @@ export async function loadPeriodData(companyId: string, start: string, end: stri
       name: [p?.first_name, p?.last_name].filter(Boolean).join(' ') || (e.employee_code as string),
       joinedOn: e.date_of_joining as string,
       exitedOn: (e.date_of_exit as string | null) ?? null,
+      employmentType: (e.employment_type as string | null) ?? 'full_time',
     };
   });
   const holidaySet = new Set(holidays.filter((h) => !h.is_optional).map((h) => h.date as string));

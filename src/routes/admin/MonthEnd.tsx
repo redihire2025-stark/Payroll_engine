@@ -8,6 +8,8 @@ import { useSession } from '@/shared/lib/session';
 import { loadPeriodData } from '@/modules/payroll/periodData';
 import { summarisePeriod } from '@/modules/payroll/period';
 import * as api from '@/modules/attendance/monthEndService';
+import { LwfCard } from './LwfCard';
+import { canReleasePayroll } from '@/shared/lib/permissions';
 import { csv } from '@/modules/payroll/exports';
 import { downloadText } from '@/shared/lib/download';
 import { istDate } from '@/shared/lib/ist';
@@ -126,6 +128,7 @@ export default function MonthEnd() {
           </div>
         ))}
       </Card>
+      {canReleasePayroll(user!.roles) && <LwfCard companyId={companyId} employees={summary.data ?? []} />}
       <Card>
         <CardHeader title="Tax opening balances" subtitle={`Salary and TDS already paid in ${financialYearFor(start)} before you started using this system`} />
         <form className="flex flex-wrap items-center gap-3 px-5 pb-5" onSubmit={(e) => { e.preventDefault(); saveOpening.mutate(); }}>

@@ -4,6 +4,7 @@
 
 import { supabase } from '@/shared/lib/supabaseClient';
 import { getCurrentSalaryAssignment, getStructureComponents } from '@/modules/salary/salaryService';
+import { LWF_DEFAULT, lwfApplies, type LwfConfig } from './rules/lwf';
 import { resolveAmounts } from '@/modules/salary/resolve';
 import { calculatePayrollItem } from './engine/pipeline';
 import type { PayrollCalculationInput, RuleConfig, SalaryComponentInput } from './engine/types';
@@ -117,6 +118,8 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
   const warnings: string[] = [];
   if (!ptConfig) warnings.push('Professional tax not deducted: set the company state, or add a rule for your state.');
 
+  const lwf = { ...LWF_DEFAULT, ...(configured.get('lwf') as Partial<LwfConfig> | undefined) };
+
   const skipped: ExecuteResult['skipped'] = [];
   const items: Row[] = [];
 
@@ -205,6 +208,7 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
       { ruleKey: 'epf', enabled: runType !== 'off_cycle', config: configured.get('epf') ?? EPF_DEFAULT },
       { ruleKey: 'esi', enabled: runType !== 'off_cycle', config: configured.get('esi') ?? ESI_DEFAULT },
       { ruleKey: 'professional_tax', enabled: runType !== 'off_cycle' && Boolean(ptConfig), config: (ptConfig ?? {}) as Record<string, unknown> },
+      { ruleKey: 'lwf', enabled: runType === 'regular' && lwfApplies(lwf, employee, end), config: lwf as unknown as Record<string, unknown> },
       { ruleKey: 'tds', enabled: true, config: (configured.get(regime.regime === 'old' ? 'tds_old' : 'tds') ?? regime) as unknown as Record<string, unknown> },
     ];
 

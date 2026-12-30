@@ -40,6 +40,10 @@ export function applyRuleSets(input: PayrollCalculationInput, prorated: SalaryCo
     } else if (rule.ruleKey === 'professional_tax') {
       const cfg = rule.config as unknown as ProfessionalTaxConfig;
       results.push(calculateProfessionalTax({ grossWage: gross, month: input.month }, cfg));
+    } else if (rule.ruleKey === 'lwf') {
+      // whether it applies to this person and month is decided by lwfApplies
+      const cfg = rule.config as { employee: number; employer: number };
+      results.push({ ruleKey: 'lwf', employeeAmount: cfg.employee, employerAmount: cfg.employer, trace: { employee: cfg.employee, employer: cfg.employer } });
     } else if (rule.ruleKey === 'tds') {
       const cfg = rule.config as unknown as TdsConfig;
       const tax = input.tax;
