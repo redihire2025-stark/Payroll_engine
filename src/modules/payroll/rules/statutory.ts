@@ -26,7 +26,10 @@ export const OLD_REGIME: TdsConfig = {
 
 /** Professional tax is a state levy. Only Karnataka ships built in; other states need a payroll_rule_sets row. */
 export function professionalTaxFor(state: string | null): ProfessionalTaxConfig | null {
-  if (!/^(ka|karnataka)$/i.test((state ?? '').trim())) return null;
+  const name = (state ?? '').trim();
+  // Telangana First Schedule, entry 1: no higher February amount.
+  if (/^(ts|tg|telangana)$/i.test(name)) return { state: 'TG', slabs: [{ upTo: 15000, amount: 0 }, { upTo: 20000, amount: 150 }, { upTo: null, amount: 200 }] };
+  if (!/^(ka|karnataka)$/i.test(name)) return null;
   // Slabs are "up to and including", so 24,999 is nil and 25,000 is taxed.
   return { state: 'KA', slabs: [{ upTo: 24999, amount: 0 }, { upTo: null, amount: 200 }], februaryAmount: 300 };
 }
