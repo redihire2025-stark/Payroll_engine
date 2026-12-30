@@ -1,4 +1,5 @@
 import { supabase } from '@/shared/lib/supabaseClient';
+import type { SheetItem, Line } from './sheet';
 
 export interface PayrollRunRow {
   id: string;
@@ -150,4 +151,31 @@ export async function getPayrollItemForEmployee(runId: string, employeeId: strin
     deductions: (deductions ?? []).map((d) => ({ code: d.component_code as string, amount: Number(d.amount) })),
     fullEarnings,
   };
+}
+
+export async function listPayrollSheetItems(runId: string): Promise<SheetItem[]> {
+  const { data, error } = await supabase
+    .from('payroll_items')
+    .select(
+      'gross_earnings, total_deductions, net_pay, lop_days, employees(employee_code, employee_profiles(first_name, last_name)), payroll_earnings(component_code, amount), payroll_deductions(component_code, amount), payroll_contributions(component_code, amount)'
+    )
+    .eq('payroll_run_id', runId);
+  if (error) throw error;
+  const lines = (list: unknown): Line[] =>
+    ((list ?? []) as { component_code: string; amount: number }[]).map((l) => ({ code: l.component_code, amount: Number(l.amount) }));
+  return (data ?? []).map((r) => {
+    const e = r.employees as unknown as { employee_code: string; employee_profiles: { first_name: string; last_name: string | null } | null } | null;
+    const name = [e?.employee_profiles?.first_name, e?.employee_profiles?.last_name].filter(Boolean).join(' ');
+    return {
+      code: e?.employee_code ?? '',
+      name: name || e?.employee_code || 'Unknown',
+      lopDays: Number(r.lop_days),
+      gross: Number(r.gross_earnings),
+      totalDeductions: Number(r.total_deductions),
+      net: Number(r.net_pay),
+      earnings: lines(r.payroll_earnings),
+      deductions: lines(r.payroll_deductions),
+      contributions: lines(r.payroll_contributions),
+    };
+  });
 }

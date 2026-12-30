@@ -7,6 +7,7 @@ import { Button } from '@/shared/ui/Button';
 import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { PlusIcon, BanknoteIcon } from '@/shared/ui/icons';
 import { useSession } from '@/shared/lib/session';
+import { canPreparePayroll } from '@/shared/lib/permissions';
 import { listPayrollRuns } from '@/modules/payroll/payrollService';
 import { NewPayrollRunModal } from './NewPayrollRunModal';
 
@@ -22,6 +23,7 @@ export default function PayrollRuns() {
   const { data, isLoading, error } = useQuery({ queryKey: ['payroll-runs', companyId], queryFn: () => listPayrollRuns(companyId) });
   const runs = data ?? [];
   const [showNew, setShowNew] = useState(false);
+  const canPrepare = canPreparePayroll(user!.roles);
 
   return (
     <div className="flex flex-col gap-5">
@@ -30,7 +32,9 @@ export default function PayrollRuns() {
           <h1 className="text-[22px] font-bold text-text">Payroll</h1>
           <p className="mt-0.5 text-[13px] text-text-faint">All payroll runs, regular and off-cycle</p>
         </div>
-        <Button variant="primary" icon={<PlusIcon width={15} height={15} />} onClick={() => setShowNew(true)}>New Payroll Run</Button>
+        {canPrepare && (
+          <Button variant="primary" icon={<PlusIcon width={15} height={15} />} onClick={() => setShowNew(true)}>New Payroll Run</Button>
+        )}
       </div>
 
       {error && <ErrorState message={(error as Error).message} />}
@@ -42,7 +46,7 @@ export default function PayrollRuns() {
           icon={<BanknoteIcon width={22} height={22} />}
           title="No payroll runs yet"
           description="Once you create and calculate a payroll run, it will appear here with its status through the approval workflow."
-          action={<Button variant="primary" icon={<PlusIcon width={15} height={15} />} onClick={() => setShowNew(true)}>New Payroll Run</Button>}
+          action={canPrepare ? <Button variant="primary" icon={<PlusIcon width={15} height={15} />} onClick={() => setShowNew(true)}>New Payroll Run</Button> : undefined}
         />
       ) : (
         <Card>

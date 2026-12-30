@@ -69,4 +69,27 @@ await as(T,'geofence blocks far punch',`select punch('in',13.5,77.59)`,false);
 await as(T,'geofence allows near punch',`select punch('in',12.9701,77.5901)`,true);
 await as(E,'employee cannot write tax opening balance',`insert into payroll_opening_balances(company_id,employee_id,financial_year,taxable_paid,tds_paid) values('${C}','${emp[4]}','2026-27',0,100000)`,false);
 await as(O,'owner writes tax opening balance',`insert into payroll_opening_balances(company_id,employee_id,financial_year,taxable_paid,tds_paid) values('${C}','${emp[4]}','2026-27',100,0)`,true);
+await db.exec(`insert into employee_profiles(employee_id,first_name) values('${emp[4]}','Esha')`);
+await as(E,'employee reads own profile',`select 1 from employee_profiles where employee_id='${emp[4]}'`,true);
+await as(E,'employee cannot rename themselves',`update employee_profiles set first_name='X' where employee_id='${emp[4]}'`,false);
+await as(E,'employee cannot delete own profile',`delete from employee_profiles where employee_id='${emp[4]}'`,false);
+await as(H,'HR can edit a profile',`update employee_profiles set first_name='Esha' where employee_id='${emp[4]}'`,true);
+// HR prepares payroll but cannot release it or rewrite figures.
+const R2=id(301), run=`where id='${R2}'`;
+await as(E,'employee cannot create a run',`insert into payroll_runs(company_id,period_start,period_end) values('${C}','2026-10-01','2026-10-31')`,false);
+await as(H,'HR cannot create an approved run',`insert into payroll_runs(company_id,period_start,period_end,status) values('${C}','2026-10-01','2026-10-31','approved')`,false);
+await as(H,'HR creates run',`insert into payroll_runs(id,company_id,period_start,period_end) values('${R2}','${C}','2026-10-01','2026-10-31') returning id`,true);
+await as(H,'HR locks month',`insert into attendance_locks(company_id,month) values('${C}','2026-10-01')`,true);
+await as(H,'HR records a job',`insert into background_jobs(company_id,job_type) values('${C}','payroll_run') returning id`,true);
+await as(H,'HR calculates',`select save_payroll_run('${R2}','${items}')`,true);
+await as(H,'HR sends for review',`update payroll_runs set status='under_review' ${run}`,true);
+await as(H,'HR cannot approve',`update payroll_runs set status='approved' ${run}`,false);
+await as(H,'HR cannot send back',`update payroll_runs set status='draft' ${run}`,false);
+await as(O,'owner approves HR run',`update payroll_runs set status='approved' ${run}`,true);
+await as(H,'HR cannot lock',`update payroll_runs set status='locked' ${run}`,false);
+for(const t of ['payroll_earnings','payroll_deductions','payroll_contributions'])
+  await as(H,`HR cannot edit ${t}`,`update ${t} set amount=999999`,false);
+await as(O,'owner cannot edit figures directly either',`update payroll_earnings set amount=999999`,false);
+await db.exec(`update user_company_roles set role='payroll_admin' where user_id='${M}'`);
+await as(M,'payroll admin records a job',`insert into background_jobs(company_id,job_type) values('${C}','payroll_run') returning id`,true);
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

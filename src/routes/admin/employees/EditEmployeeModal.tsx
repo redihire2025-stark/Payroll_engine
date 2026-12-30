@@ -35,18 +35,17 @@ export function EditEmployeeModal({
   });
 
   useEffect(() => {
-    const [firstName, ...rest] = employee.name.split(' ');
     setForm({
-      firstName: employee.name === '(Profile incomplete)' ? '' : firstName,
-      lastName: employee.name === '(Profile incomplete)' ? '' : rest.join(' '),
+      firstName: employee.firstName,
+      lastName: employee.lastName,
       personalEmail: employee.personalEmail ?? '',
       phone: employee.phone ?? '',
       dob: employee.dob ?? '',
       gender: employee.gender ?? '',
       dateOfJoining: employee.doj,
-      dateOfExit: '',
+      dateOfExit: employee.dateOfExit ?? '',
       status: employee.status,
-      employmentType: 'full_time',
+      employmentType: employee.employmentType,
       managerId: employee.managerId ?? '',
       departmentName: employee.department ?? '',
       designationTitle: employee.designation ?? '',

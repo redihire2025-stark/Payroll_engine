@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useSession } from '@/shared/lib/session';
+import { consoleName } from '@/shared/lib/permissions';
 import { Avatar } from '@/shared/ui/Avatar';
 import { OrgLogo } from '@/shared/ui/OrgLogo';
 import {
@@ -104,17 +105,18 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Falls back to "Admin Console" for the root dashboard; otherwise the active nav item's label, so the mobile header has something meaningful instead of a static title on every page. */
-function useActivePageTitle(): string {
+/** Falls back to the console's name for unknown paths; otherwise the active nav item's label, so the mobile header has something meaningful instead of a static title on every page. */
+function useActivePageTitle(fallback: string): string {
   const location = useLocation();
   const match = [...nav].reverse().find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)));
-  return match?.label ?? 'Admin Console';
+  return match?.label ?? fallback;
 }
 
 export default function AdminLayout() {
   const { user } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const pageTitle = useActivePageTitle();
+  const title = consoleName(user?.roles ?? []);
+  const pageTitle = useActivePageTitle(title);
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-bg">
@@ -151,7 +153,7 @@ export default function AdminLayout() {
             <div>
               <div className="text-[15px] font-bold leading-tight text-text md:text-[18px]">
                 <span className="md:hidden">{pageTitle}</span>
-                <span className="hidden md:inline">Admin Console</span>
+                <span className="hidden md:inline">{title}</span>
               </div>
               <div className="hidden text-[12px] text-text-faint md:block">{user?.companyName}</div>
             </div>

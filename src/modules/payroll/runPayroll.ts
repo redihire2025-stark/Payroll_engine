@@ -4,6 +4,7 @@
 
 import { supabase } from '@/shared/lib/supabaseClient';
 import { getCurrentSalaryAssignment, getStructureComponents } from '@/modules/salary/salaryService';
+import { resolveAmounts } from '@/modules/salary/resolve';
 import { calculatePayrollItem } from './engine/pipeline';
 import type { PayrollCalculationInput, RuleConfig, SalaryComponentInput } from './engine/types';
 import { financialYearFor } from '@/modules/tax/financialYear';
@@ -27,23 +28,14 @@ async function loadConfiguredRules(companyId: string, periodEnd: string): Promis
   return new Map(rows.map((r) => [r.rule_key as string, r.config as Record<string, unknown>]));
 }
 
-async function loadSalaryComponents(structureId: string): Promise<SalaryComponentInput[]> {
+async function loadSalaryComponents(structureId: string, annualCtc: number): Promise<{ components: SalaryComponentInput[]; shortfall: number }> {
   const rows = await getStructureComponents(structureId);
-  const resolved = new Map<string, number>();
-  for (const c of rows.filter((r) => r.valueType === 'amount')) resolved.set(c.salaryComponentId, c.value);
-  for (const c of rows.filter((r) => r.valueType === 'percentage')) {
-    const base = c.percentageOfComponentId ? (resolved.get(c.percentageOfComponentId) ?? 0) : 0;
-    resolved.set(c.salaryComponentId, Math.round(base * (c.value / 100)));
-  }
-  return rows
-    .filter((r) => !r.isStatutory && (r.type === 'earning' || r.type === 'deduction'))
-    .map((r) => ({
-      code: r.code,
-      name: r.name,
-      type: r.type as 'earning' | 'deduction',
-      amount: resolved.get(r.salaryComponentId) ?? 0,
-      isTaxable: r.isTaxable,
-    }));
+  const { amounts, shortfall } = resolveAmounts(rows, annualCtc);
+  const components = rows
+    .map((r, i) => ({ r, amount: amounts[i] }))
+    .filter(({ r }) => !r.isStatutory && (r.type === 'earning' || r.type === 'deduction'))
+    .map(({ r, amount }) => ({ code: r.code, name: r.name, type: r.type as 'earning' | 'deduction', amount, isTaxable: r.isTaxable }));
+  return { components, shortfall };
 }
 
 export interface CreatePayrollRunInput {
@@ -146,7 +138,12 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
       continue;
     }
     // Off-cycle pays only bonuses, arrears and deductions, never salary again.
-    const salary = runType === 'off_cycle' ? [] : await loadSalaryComponents(assignment.salaryStructureId);
+    const structured = await loadSalaryComponents(assignment.salaryStructureId, assignment.annualCtc);
+    if (runType !== 'off_cycle' && structured.shortfall > 0) {
+      skipped.push({ employeeId: employee.id, reason: `${employee.name}: salary components exceed the CTC by ₹${structured.shortfall} a month` });
+      continue;
+    }
+    const salary = runType === 'off_cycle' ? [] : structured.components;
     if (runType !== 'off_cycle' && salary.length === 0) {
       skipped.push({ employeeId: employee.id, reason: 'Salary structure has no components' });
       continue;
@@ -187,7 +184,7 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
     const prior = priorRuns.filter((p) => p.employee_id === employee.id);
     let paidTaxableToDate = prior.reduce((s, p) => s + Number((p.salary_structure_snapshot as Row).taxableGross ?? 0), 0);
     let tdsToDate = prior.flatMap((p) => p.payroll_deductions as Row[]).filter((d) => d.component_code === 'tds').reduce((s, d) => s + Number(d.amount), 0);
-    const futureSalary = runType === 'off_cycle' ? await loadSalaryComponents(assignment.salaryStructureId) : salary;
+    const futureSalary = structured.components;
     const futureMonthly = employee.exitedOn ? 0 : futureSalary.filter((c) => c.type === 'earning' && c.isTaxable).reduce((s, c) => s + c.amount, 0);
 
     const opening = openings.find((o) => o.employee_id === employee.id);
@@ -267,6 +264,13 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
   return { processed: items.length, skipped, warnings };
 }
 
+/** RLS hides a refused update as "0 rows changed", so ask for the row back. */
+async function updateRun(runId: string, patch: Record<string, unknown>): Promise<void> {
+  const { data, error } = await supabase.from('payroll_runs').update(patch).eq('id', runId).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('You do not have permission to change this payroll run.');
+}
+
 const NEXT_STATUS: Record<string, string> = {
   calculated: 'under_review',
   under_review: 'approved',
@@ -282,11 +286,9 @@ export async function advancePayrollRun(runId: string, currentStatus: string, ap
   if (next === 'approved' && approvedBy) patch.approved_by = approvedBy;
   if (next === 'locked') patch.locked_at = new Date().toISOString();
   if (next === 'paid') patch.paid_at = new Date().toISOString();
-  const { error } = await supabase.from('payroll_runs').update(patch).eq('id', runId);
-  if (error) throw error;
+  await updateRun(runId, patch);
 }
 
 export async function sendBackToDraft(runId: string): Promise<void> {
-  const { error } = await supabase.from('payroll_runs').update({ status: 'draft' }).eq('id', runId);
-  if (error) throw error;
+  await updateRun(runId, { status: 'draft' });
 }

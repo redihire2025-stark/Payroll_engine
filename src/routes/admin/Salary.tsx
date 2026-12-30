@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingRows } from '@/shared/ui/EmptyState';
 import { PlusIcon, WalletIcon } from '@/shared/ui/icons';
 import { formatINR } from '@/shared/lib/format';
 import { useSession } from '@/shared/lib/session';
+import type { ValueType } from '@/modules/salary/resolve';
 import {
   listSalaryStructures,
   createSalaryStructure,
@@ -48,14 +49,14 @@ function NewStructureModal({ companyId, onClose }: { companyId: string; onClose:
   );
 }
 
-function AddComponentForm({ companyId, structureId, earningComponents, nextSequence, onDone }: {
-  companyId: string; structureId: string; earningComponents: { id: string; name: string }[]; nextSequence: number; onDone: () => void;
+function AddComponentForm({ companyId, structureId, earningComponents, hasBalance, nextSequence, onDone }: {
+  hasBalance: boolean; companyId: string; structureId: string; earningComponents: { id: string; name: string }[]; nextSequence: number; onDone: () => void;
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [type, setType] = useState<'earning' | 'deduction'>('earning');
-  const [valueType, setValueType] = useState<'amount' | 'percentage'>('amount');
+  const [valueType, setValueType] = useState<ValueType>('amount');
   const [value, setValue] = useState('');
   const [percentageOf, setPercentageOf] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +65,7 @@ function AddComponentForm({ companyId, structureId, earningComponents, nextSeque
     mutationFn: () =>
       addStructureComponent({
         companyId, structureId, name: name.trim(), code: code.trim(), type, valueType,
-        value: Number(value), percentageOfComponentId: valueType === 'percentage' ? percentageOf : undefined, sequence: nextSequence,
+        value: valueType === 'balance' ? 0 : Number(value), percentageOfComponentId: valueType === 'percentage' ? percentageOf : undefined, sequence: nextSequence,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['salary-structure-components', structureId] });
@@ -80,15 +81,19 @@ function AddComponentForm({ companyId, structureId, earningComponents, nextSeque
         <Input placeholder="Code (e.g. HRA)" value={code} onChange={(e) => setCode(e.target.value)} required maxLength={20} />
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Select value={type} onChange={(e) => setType(e.target.value as typeof type)}>
+        <Select value={type} onChange={(e) => { setType(e.target.value as typeof type); setValueType('amount'); }}>
           <option value="earning">Earning</option>
           <option value="deduction">Deduction</option>
         </Select>
         <Select value={valueType} onChange={(e) => setValueType(e.target.value as typeof valueType)}>
           <option value="amount">Fixed amount / month</option>
           <option value="percentage">% of another component</option>
+          <option value="ctc_percentage">% of monthly CTC</option>
+          {type === 'earning' && !hasBalance && <option value="balance">Balance of CTC</option>}
         </Select>
-        <Input type="number" min={0} placeholder={valueType === 'amount' ? 'Amount' : '%'} value={value} onChange={(e) => setValue(e.target.value)} required />
+        {valueType !== 'balance' && (
+          <Input type="number" min={0} placeholder={valueType === 'amount' ? 'Amount' : '%'} value={value} onChange={(e) => setValue(e.target.value)} required />
+        )}
       </div>
       {valueType === 'percentage' && (
         <Select value={percentageOf} onChange={(e) => setPercentageOf(e.target.value)} required>
@@ -97,6 +102,9 @@ function AddComponentForm({ companyId, structureId, earningComponents, nextSeque
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </Select>
+      )}
+      {valueType === 'balance' && (
+        <p className="text-[11.5px] text-text-faint">CTC ÷ 12 minus the other earnings. Employer PF and ESI are not subtracted.</p>
       )}
       {error && <p className="text-[11.5px] text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
@@ -165,7 +173,7 @@ export default function Salary() {
     enabled: Boolean(active),
   });
   const components = componentsQuery.data ?? [];
-  const earningComponents = components.filter((c) => c.type === 'earning').map((c) => ({ id: c.salaryComponentId, name: c.name }));
+  const earningComponents = components.filter((c) => c.type === 'earning' && c.valueType !== 'balance').map((c) => ({ id: c.salaryComponentId, name: c.name }));
 
   const assignmentsQuery = useQuery({
     queryKey: ['salary-assignments', active],
@@ -240,8 +248,8 @@ export default function Salary() {
                       <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.6fr 1fr', minWidth: 560 }} className="items-center gap-3 border-b border-border-soft px-5 py-3.5 text-[13px] last:border-b-0">
                         <div className="font-medium text-text">{c.name}</div>
                         <div><Badge tone={typeTone[c.type]}>{typeLabel[c.type]}</Badge></div>
-                        <div className="text-text-muted">{c.valueType === 'percentage' ? `${c.value}%` : 'Fixed'}</div>
-                        <div className="text-right font-mono-num text-text">{c.valueType === 'amount' ? formatINR(c.value) : `${c.value}%`}</div>
+                        <div className="text-text-muted">{{ amount: 'Fixed', percentage: '% of component', ctc_percentage: '% of CTC', balance: 'Balance of CTC' }[c.valueType]}</div>
+                        <div className="text-right font-mono-num text-text">{c.valueType === 'amount' ? formatINR(c.value) : c.valueType === 'balance' ? '—' : `${c.value}%`}</div>
                       </div>
                     ))}
                   </div>
@@ -252,6 +260,7 @@ export default function Salary() {
                   companyId={companyId}
                   structureId={active}
                   earningComponents={earningComponents}
+                  hasBalance={components.some((c) => c.valueType === 'balance')}
                   nextSequence={components.length}
                   onDone={() => setAddingComponent(false)}
                 />

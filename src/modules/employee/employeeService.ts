@@ -90,13 +90,17 @@ export interface EmployeeDetailRecord extends EmployeeListRow {
   gender: string | null;
   managerId: string | null;
   hasPortalAccess: boolean;
+  firstName: string;
+  lastName: string;
+  employmentType: string;
+  dateOfExit: string | null;
 }
 
 export async function getEmployee(employeeId: string): Promise<EmployeeDetailRecord | null> {
   const { data, error } = await supabase
     .from('employees')
     .select(
-      'id, employee_code, status, date_of_joining, manager_id, auth_user_id, departments(name), designations(title), branches(name), employee_profiles(first_name, last_name, personal_email, phone, dob, gender)'
+      'id, employee_code, status, date_of_joining, date_of_exit, employment_type, manager_id, auth_user_id, departments(name), designations(title), branches(name), employee_profiles(first_name, last_name, personal_email, phone, dob, gender)'
     )
     .eq('id', employeeId)
     .maybeSingle();
@@ -131,6 +135,10 @@ export async function getEmployee(employeeId: string): Promise<EmployeeDetailRec
     dob: profile?.dob ?? null,
     gender: profile?.gender ?? null,
     hasPortalAccess: Boolean(data.auth_user_id),
+    firstName: profile?.first_name ?? '',
+    lastName: profile?.last_name ?? '',
+    employmentType: (data.employment_type as string | null) ?? 'full_time',
+    dateOfExit: data.date_of_exit as string | null,
   };
 }
 

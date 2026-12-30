@@ -14,6 +14,8 @@ import { downloadPayslipPdf, generatePayslipsForRun } from '@/modules/payslip/pa
 import { useSession } from '@/shared/lib/session';
 import { callNetlifyFunction } from '@/shared/lib/netlifyFunctions';
 import { downloadText } from '@/shared/lib/download';
+import { canPreparePayroll, canReleasePayroll } from '@/shared/lib/permissions';
+import { PayrollSheetCard } from './PayrollSheetCard';
 
 const STEPS = ['Draft', 'Calculating', 'Calculated', 'Under Review', 'Approved', 'Locked', 'Paid'];
 const STATUS_INDEX: Record<string, number> = { draft: 0, calculating: 1, calculated: 2, under_review: 3, approved: 4, locked: 5, paid: 6, cancelled: 0 };
@@ -54,6 +56,8 @@ export default function PayrollRunDetail() {
   });
 
   const run = runQuery.data;
+  const canPrepare = canPreparePayroll(user!.roles);
+  const canRelease = canReleasePayroll(user!.roles);
   const items = itemsQuery.data ?? [];
   const gross = items.reduce((s, i) => s + i.grossEarnings, 0);
   const deductions = items.reduce((s, i) => s + i.totalDeductions, 0);
@@ -73,12 +77,12 @@ export default function PayrollRunDetail() {
         <div className="flex items-center justify-between px-6 py-5">
           <Stepper steps={STEPS} currentIndex={STATUS_INDEX[run.status] ?? 0} />
           <div className="flex gap-2.5">
-            {run.status === 'under_review' && (
+            {canRelease && run.status === 'under_review' && (
               <Button variant="secondary" size="sm" disabled={sendBackMutation.isPending} onClick={() => sendBackMutation.mutate()}>
                 {sendBackMutation.isPending ? 'Sending…' : 'Send Back'}
               </Button>
             )}
-            {['calculated', 'under_review', 'approved', 'locked'].includes(run.status) && (
+            {(canRelease || (canPrepare && run.status === 'calculated')) && ['calculated', 'under_review', 'approved', 'locked'].includes(run.status) && (
               <Button variant="primary" size="sm" disabled={advanceMutation.isPending} onClick={() => advanceMutation.mutate()}>
                 {advanceMutation.isPending
                   ? 'Working…'
@@ -91,14 +95,14 @@ export default function PayrollRunDetail() {
                         : 'Mark Paid'}
               </Button>
             )}
-            {['locked', 'paid'].includes(run.status) && (
+            {canRelease && ['locked', 'paid'].includes(run.status) && (
               <Button variant="secondary" size="sm" disabled={payslipsMutation.isPending} onClick={() => payslipsMutation.mutate()}>
                 {payslipsMutation.isPending ? 'Generating…' : 'Generate Payslips'}
               </Button>
             )}
           </div>
         </div>
-        {['approved', 'locked', 'paid'].includes(run.status) && (
+        {canRelease && ['approved', 'locked', 'paid'].includes(run.status) && (
           <div className="flex flex-wrap items-center gap-2.5 border-t border-border-soft px-6 py-3">
             {(['bank', 'pf', 'esi'] as const).map((k) => (
               <Button key={k} size="sm" variant="secondary" disabled={filesMutation.isPending} onClick={() => filesMutation.mutate(k)}>
@@ -114,13 +118,18 @@ export default function PayrollRunDetail() {
             {((advanceMutation.error || sendBackMutation.error) as Error).message}
           </div>
         )}
-        {run.status === 'draft' && (
+        {canPrepare && run.status === 'draft' && (
           <div className="border-t border-border-soft px-6 py-3">
             <Button size="sm" variant="primary" disabled={recalcMutation.isPending} onClick={() => recalcMutation.mutate()}>
               {recalcMutation.isPending ? 'Calculating…' : 'Calculate'}
             </Button>
             {recalcMutation.error && <span className="ml-3 text-[12.5px] text-danger">{(recalcMutation.error as Error).message}</span>}
             {recalcMutation.data?.warnings.map((w) => <p key={w} className="mt-1 text-[12px] text-warning">{w}</p>)}
+          </div>
+        )}
+        {!canRelease && (
+          <div className="border-t border-border-soft px-6 py-3 text-[12.5px] text-text-faint">
+            The Company Owner, Company Admin or Payroll Admin approves, locks and pays payroll.
           </div>
         )}
         {payslipsMutation.isSuccess && (
@@ -142,8 +151,10 @@ export default function PayrollRunDetail() {
         <StatTile label="Employees" value={String(items.length)} />
       </div>
 
+      <PayrollSheetCard runId={run.id} periodStart={run.periodStart} />
+
       <Card>
-        <CardHeader title="Payroll Items" />
+        <CardHeader title="Payslips" />
         {itemsQuery.isLoading ? (
           <LoadingRows />
         ) : items.length === 0 ? (

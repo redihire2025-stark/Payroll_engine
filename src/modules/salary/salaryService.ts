@@ -1,4 +1,5 @@
 import { supabase } from '@/shared/lib/supabaseClient';
+import type { ValueType } from './resolve';
 
 export interface SalaryStructureRow {
   id: string;
@@ -43,7 +44,7 @@ export interface StructureComponentRow {
   type: SalaryComponentRow['type'];
   isTaxable: boolean;
   isStatutory: boolean;
-  valueType: 'amount' | 'percentage';
+  valueType: ValueType;
   value: number;
   percentageOfComponentId: string | null;
 }
@@ -80,32 +81,46 @@ export interface AddStructureComponentInput {
   name: string;
   code: string;
   type: 'earning' | 'deduction';
-  valueType: 'amount' | 'percentage';
+  valueType: ValueType;
   value: number;
   percentageOfComponentId?: string;
   sequence: number;
 }
 
-/** Creates the reusable salary_component (company-scoped) and links it into this structure in one step. */
+/** Links a company salary component into this structure, creating it only if that code is new. */
 export async function addStructureComponent(input: AddStructureComponentInput): Promise<void> {
-  const { data: component, error: componentErr } = await supabase
+  const code = input.code.toUpperCase();
+  const { data: existing, error: findErr } = await supabase
     .from('salary_components')
-    .insert({
-      company_id: input.companyId,
-      name: input.name,
-      code: input.code.toUpperCase(),
-      type: input.type,
-      calculation_type: input.valueType === 'percentage' ? 'percentage_of' : 'fixed',
-      is_taxable: input.type === 'earning',
-      is_statutory: false,
-    })
-    .select('id')
-    .single();
-  if (componentErr) throw componentErr;
+    .select('id, type')
+    .eq('company_id', input.companyId)
+    .eq('code', code)
+    .maybeSingle();
+  if (findErr) throw findErr;
+  if (existing && existing.type !== input.type) throw new Error(`${code} already exists with type "${existing.type}". Use another code.`);
+
+  let componentId = existing?.id as string | undefined;
+  if (!componentId) {
+    const { data: component, error: componentErr } = await supabase
+      .from('salary_components')
+      .insert({
+        company_id: input.companyId,
+        name: input.name,
+        code,
+        type: input.type,
+        calculation_type: input.valueType === 'amount' ? 'fixed' : input.valueType === 'balance' ? 'formula' : 'percentage_of',
+        is_taxable: input.type === 'earning',
+        is_statutory: false,
+      })
+      .select('id')
+      .single();
+    if (componentErr) throw componentErr;
+    componentId = component.id as string;
+  }
 
   const { error: linkErr } = await supabase.from('salary_structure_components').insert({
     salary_structure_id: input.structureId,
-    salary_component_id: component.id,
+    salary_component_id: componentId,
     value_type: input.valueType,
     value: input.value,
     percentage_of_component_id: input.percentageOfComponentId || null,

@@ -13,6 +13,7 @@ import { listMyAttendance } from '@/modules/attendance/attendanceService';
 import { listMyLeaveBalances, listMyLeaveRequests } from '@/modules/leave/leaveService';
 import { getMyExitCase } from '@/modules/exit/exitService';
 import { useSession } from '@/shared/lib/session';
+import { canEditEmployees } from '@/shared/lib/permissions';
 import { EditEmployeeModal } from './employees/EditEmployeeModal';
 import { PortalAccessCard } from './employees/PortalAccessCard';
 import { BankDetailsCard } from './employees/BankDetailsCard';
@@ -231,7 +232,7 @@ export default function EmployeeDetail() {
             </p>
           </div>
         </div>
-        <div className="flex gap-2.5">
+        {canEditEmployees(user!.roles) && <div className="flex gap-2.5">
           <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit</Button>
           {employee.status !== 'exited' && (
             <Button
@@ -247,7 +248,7 @@ export default function EmployeeDetail() {
               {deactivateMutation.isPending ? 'Deactivating…' : 'Deactivate'}
             </Button>
           )}
-        </div>
+        </div>}
       </div>
 
       <div className="flex gap-1 overflow-x-auto border-b border-border">
