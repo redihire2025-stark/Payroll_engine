@@ -10,7 +10,7 @@ import { calculatePayrollItem } from './engine/pipeline';
 import type { PayrollCalculationInput, RuleConfig, SalaryComponentInput } from './engine/types';
 import { financialYearFor } from '@/modules/tax/financialYear';
 import { runAsJob } from '@/modules/jobs/jobService';
-import { EPF_DEFAULT, ESI_DEFAULT, NEW_REGIME, OLD_REGIME, professionalTaxFor } from './rules/statutory';
+import { epfDefaultFor, ESI_DEFAULT, NEW_REGIME, OLD_REGIME, professionalTaxFor } from './rules/statutory';
 import { financialYearStart, monthsRemainingInFy, summarisePeriod } from './period';
 import { loadPeriodData } from './periodData';
 import { gratuity, leaveEncashment } from './fnf';
@@ -205,7 +205,7 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
     }
 
     const ruleSets: RuleConfig[] = [
-      { ruleKey: 'epf', enabled: runType !== 'off_cycle', config: configured.get('epf') ?? EPF_DEFAULT },
+      { ruleKey: 'epf', enabled: runType !== 'off_cycle', config: configured.get('epf') ?? { ...epfDefaultFor(start, end) } },
       { ruleKey: 'esi', enabled: runType !== 'off_cycle', config: configured.get('esi') ?? ESI_DEFAULT },
       { ruleKey: 'professional_tax', enabled: runType !== 'off_cycle' && Boolean(ptConfig), config: (ptConfig ?? {}) as Record<string, unknown> },
       { ruleKey: 'lwf', enabled: runType === 'regular' && lwfApplies(lwf, employee, end), config: lwf as unknown as Record<string, unknown> },

@@ -1,3 +1,5 @@
+import { calculateEpf } from '../rules/epf';
+import { epfDefaultFor, pfCeilingFor } from '../rules/statutory';
 import { describe, it, expect } from 'vitest';
 import { calculateTds } from '../rules/tds';
 import { calculateProfessionalTax } from '../rules/professionalTax';
@@ -78,7 +80,18 @@ describe('settlement and files', () => {
     expect(leaveEncashment(30000, 10)).toBe(10000);
   });
   it('splits PF into pension and provident fund', () => {
-    expect(ecrText([{ uan: '100', name: 'A B', gross: 30000, pfWage: 15000, employeePf: 1800, ncpDays: 0 }])).toBe('100#~#A B#~#30000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#0#~#0');
+    expect(ecrText([{ uan: '100', name: 'A B', gross: 30000, pfWage: 15000, employeePf: 1800, ncpDays: 0 }], 15000)).toBe('100#~#A B#~#30000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#0#~#0');
+  });
+  it('uses the 25,000 pension ceiling after September 2026', () => {
+    expect(pfCeilingFor('2026-10-01', '2026-10-31')).toBe(25000);
+    expect(ecrText([{ uan: '100', name: 'A', gross: 60000, pfWage: 25000, employeePf: 3000, ncpDays: 0 }], 25000)).toContain('#~#25000#~#25000#~#25000#~#3000#~#2083#~#917#~#');
+  });
+  it('picks the PF ceiling by wage month and splits September 2026', () => {
+    const pf = (basic: number, start: string, end: string) => calculateEpf({ basicPlusDa: basic }, epfDefaultFor(start, end)).employeeAmount;
+    expect(pf(40000, '2026-08-01', '2026-08-31')).toBe(1800);
+    expect(pf(40000, '2026-10-01', '2026-10-31')).toBe(3000);
+    expect(pf(20000, '2026-09-01', '2026-09-30')).toBe(2080); // EPFO FAQ example
+    expect(pf(12000, '2026-09-01', '2026-09-30')).toBe(1440);
   });
   it('neutralises spreadsheet formulas in CSV', () => expect(csv([['=1+1', -5]])).toBe("'=1+1,-5"));
   it('parses a device export', () => {

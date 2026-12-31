@@ -2,10 +2,10 @@
 export interface PfRow { uan: string; name: string; gross: number; pfWage: number; employeePf: number; ncpDays: number }
 
 /** EPFO ECR 2.0 text: one "#~#"-separated line per member. */
-export function ecrText(rows: PfRow[]): string {
+export function ecrText(rows: PfRow[], ceiling: number): string {
   return rows
     .map((r) => {
-      const epsWage = Math.min(r.pfWage, 15000);
+      const epsWage = Math.min(r.pfWage, ceiling);
       const eps = Math.round(epsWage * 0.0833);
       return [r.uan, r.name.toUpperCase(), Math.round(r.gross), r.pfWage, epsWage, epsWage, r.employeePf, eps, r.employeePf - eps, Math.ceil(r.ncpDays), 0].join('#~#');
     })

@@ -1,5 +1,6 @@
 // Indian statutory defaults. Verify against current notifications before
 // real use; a company can override any of them through payroll_rule_sets.
+import type { EpfConfig } from './epf';
 import type { TdsConfig } from './tds';
 import type { ProfessionalTaxConfig } from './professionalTax';
 
@@ -34,5 +35,24 @@ export function professionalTaxFor(state: string | null): ProfessionalTaxConfig 
   return { state: 'KA', slabs: [{ upTo: 24999, amount: 0 }, { upTo: null, amount: 200 }], februaryAmount: 300 };
 }
 
-export const EPF_DEFAULT = { employeePercent: 12, employerPercent: 12, wageCeiling: 15000, applyCeiling: true };
+/** EPF, EPS and EDLI wage ceiling: 15,000 until 16 Sep 2026, 25,000 from 17 Sep 2026 (S.O. 5109(E)). */
+const PF_CEILING_CHANGE = '2026-09-17';
+const PF_CEILING_OLD = 15000;
+const PF_CEILING_NEW = 25000;
+
+/** PF settings for a wage period ('YYYY-MM-DD' dates). */
+export function epfDefaultFor(start: string, end: string): EpfConfig {
+  const base = { employeePercent: 12, employerPercent: 12, applyCeiling: true };
+  if (end < PF_CEILING_CHANGE) return { ...base, wageCeiling: PF_CEILING_OLD };
+  if (start >= PF_CEILING_CHANGE) return { ...base, wageCeiling: PF_CEILING_NEW };
+  const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86400000;
+  const share = days(start, PF_CEILING_CHANGE) / (days(start, end) + 1);
+  return { ...base, wageCeiling: PF_CEILING_NEW, earlier: { wageCeiling: PF_CEILING_OLD, share } };
+}
+
+/** Highest pension wage possible in a period, used by the ECR file. */
+export function pfCeilingFor(start: string, end: string): number {
+  const { wageCeiling, earlier } = epfDefaultFor(start, end);
+  return earlier ? Math.round(earlier.share * earlier.wageCeiling + (1 - earlier.share) * wageCeiling) : wageCeiling;
+}
 export const ESI_DEFAULT = { employeePercent: 0.75, employerPercent: 3.25, eligibilityCeiling: 21000 };

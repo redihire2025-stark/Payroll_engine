@@ -7,6 +7,7 @@ import { requireAuthenticatedUser } from './_shared/auth';
 import { json } from './_shared/http';
 import { errorMessage } from './_shared/errors';
 import { csv, ecrText, esiCsv } from '../../src/modules/payroll/exports';
+import { pfCeilingFor } from '../../src/modules/payroll/rules/statutory';
 
 const PAYROLL_ROLES = ['company_owner', 'company_admin', 'payroll_admin'];
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,7 +21,7 @@ export const handler: Handler = async (event) => {
     if (!runId || !['bank', 'pf', 'esi'].includes(kind ?? '')) return json({ error: 'runId and kind are required' });
     const admin = getSupabaseAdmin();
 
-    const { data: run, error: runErr } = await admin.from('payroll_runs').select('company_id, period_start, status').eq('id', runId).single();
+    const { data: run, error: runErr } = await admin.from('payroll_runs').select('company_id, period_start, period_end, status').eq('id', runId).single();
     if (runErr) throw runErr;
     const { data: roles } = await admin.from('user_company_roles').select('role').eq('user_id', userId).eq('company_id', run.company_id);
     if (!(roles ?? []).some((r) => PAYROLL_ROLES.includes(r.role as string))) throw new Error('You do not have permission to download payroll files.');
@@ -73,7 +74,7 @@ export const handler: Handler = async (event) => {
       content = ecrText(members.filter((r) => r.uan).map((r) => {
         const employeePf = r.amount('payroll_deductions', 'epf');
         return { uan: r.uan, name: r.name, gross: Number(r.item.gross_earnings), pfWage: Math.round(employeePf / 0.12), employeePf, ncpDays: Number(r.item.lop_days) };
-      }));
+      }), pfCeilingFor(String(run.period_start), String(run.period_end)));
       filename = `pf-ecr-${month}.txt`;
     } else {
       const members = rows.filter((r) => r.amount('payroll_contributions', 'esi') > 0);
