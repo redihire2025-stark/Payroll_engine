@@ -15,7 +15,7 @@ import { errorMessage } from './_shared/errors';
 
 interface SendOtpRequest {
   email?: string;
-  purpose?: 'login' | 'signup';
+  purpose?: 'login';
 }
 
 export const handler: Handler = async (event) => {
@@ -24,19 +24,17 @@ export const handler: Handler = async (event) => {
 
   try {
     const { email, purpose } = JSON.parse(event.body || '{}') as SendOtpRequest;
-    if (!email || (purpose !== 'login' && purpose !== 'signup')) {
+    if (!email || purpose !== 'login') {
       return json({ error: 'email and a valid purpose are required' });
     }
 
     const admin = getSupabaseAdmin();
 
-    // Login only issues a code to an email that already has an account —
-    // the enforcement point for "only a granted seat can sign in."
-    if (purpose === 'login') {
-      const { data: existing } = await admin.from('platform_users').select('id').eq('email', email).maybeSingle();
-      if (!existing) {
-        return json({ error: 'No account found for this email. Ask your admin to grant you a portal seat.' });
-      }
+    // Only an email that already has an account gets a code — accounts are
+    // created by Redihire (platform-admin) or a company admin (portal-access).
+    const { data: existing } = await admin.from('platform_users').select('id').eq('email', email).maybeSingle();
+    if (!existing) {
+      return json({ error: 'No account found for this email. Ask your admin to grant you a portal seat.' });
     }
 
     // Rate limit: stops mail flooding and repeated fresh codes for guessing.

@@ -6,6 +6,10 @@ actually gets onto the platform, how its brand shows up on payslips, and how
 "invitation-only" login copy — **organizations self-register**; only
 individual *employees* are invitation/admin-granted after that.
 
+> **Changed December 2026:** open self-registration (16.2) is replaced by
+> "Request access". A Redihire administrator creates each company from
+> `/platform`; see `netlify/functions/platform-admin.ts`.
+
 ## 16.1 One login, two consoles
 
 There is exactly **one login screen** (`/auth/login`) for every person on the

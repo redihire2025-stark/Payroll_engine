@@ -92,4 +92,7 @@ for(const t of ['payroll_earnings','payroll_deductions','payroll_contributions']
 await as(O,'owner cannot edit figures directly either',`update payroll_earnings set amount=999999`,false);
 await db.exec(`update user_company_roles set role='payroll_admin' where user_id='${M}'`);
 await as(M,'payroll admin records a job',`insert into background_jobs(company_id,job_type) values('${C}','payroll_run') returning id`,true);
+await db.exec(`insert into access_requests(company_name,contact_name,email,phone) values('A','B','a@b.co','9999999999')`);
+await as(O,'company owner cannot read access requests',`select 1 from access_requests`,false);
+await as(O,'company owner cannot add an access request directly',`insert into access_requests(company_name,contact_name,email,phone) values('C','D','c@d.co','9999999999')`,false);
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

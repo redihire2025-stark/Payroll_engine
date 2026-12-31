@@ -17,15 +17,10 @@ export async function requestLoginOtp(email: string): Promise<void> {
   await callNetlifyFunction('send-otp', { email, purpose: 'login' });
 }
 
-/** Registration: any email can start signup; the auth user is created on first successful verification. */
-export async function requestSignupOtp(email: string): Promise<void> {
-  await callNetlifyFunction('send-otp', { email, purpose: 'signup' });
-}
-
-export async function verifyOtp(email: string, code: string, purpose: 'login' | 'signup') {
-  const { tokenHash, verifyType } = await callNetlifyFunction<{ tokenHash: string; verifyType: 'signup' | 'magiclink' }>(
+export async function verifyOtp(email: string, code: string) {
+  const { tokenHash, verifyType } = await callNetlifyFunction<{ tokenHash: string; verifyType: 'magiclink' }>(
     'verify-otp',
-    { email, code, purpose }
+    { email, code, purpose: 'login' }
   );
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: verifyType });
   if (error) throw error;

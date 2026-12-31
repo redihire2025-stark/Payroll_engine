@@ -66,7 +66,7 @@ export default function Login() {
     setError(null);
     setBusy(true);
     try {
-      const session = await verifyOtp(email, code, 'login');
+      const session = await verifyOtp(email, code);
       if (!session?.user) throw new Error('Verification succeeded but no session was returned.');
       await finishLogin(session.user.id, email);
     } catch (err) {
@@ -258,7 +258,7 @@ export default function Login() {
               <p className="text-center text-[12.5px] text-text-faint">
                 New organization?{' '}
                 <Link to="/auth/register" className="font-semibold text-accent">
-                  Create your workspace
+                  Request access
                 </Link>
               </p>
               <p className="mt-2 text-center text-[11.5px] text-text-faint">

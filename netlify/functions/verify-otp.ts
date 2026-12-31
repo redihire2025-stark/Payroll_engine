@@ -7,7 +7,6 @@
 // supabase.auth.verifyOtp({ token_hash, type }).
 
 import type { Handler } from '@netlify/functions';
-import { randomUUID } from 'node:crypto';
 import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { hashCode } from './_shared/otp';
 import { json } from './_shared/http';
@@ -16,7 +15,7 @@ import { errorMessage } from './_shared/errors';
 interface VerifyOtpRequest {
   email?: string;
   code?: string;
-  purpose?: 'login' | 'signup';
+  purpose?: 'login';
 }
 
 const MAX_ATTEMPTS = 5;
@@ -27,7 +26,7 @@ export const handler: Handler = async (event) => {
 
   try {
     const { email, code, purpose } = JSON.parse(event.body || '{}') as VerifyOtpRequest;
-    if (!email || !code || (purpose !== 'login' && purpose !== 'signup')) {
+    if (!email || !code || purpose !== 'login') {
       return json({ error: 'email, code and a valid purpose are required' });
     }
 
@@ -55,18 +54,13 @@ export const handler: Handler = async (event) => {
 
     await admin.from('otp_codes').update({ consumed_at: new Date().toISOString() }).eq('id', otpRow.id);
 
-    const isSignup = purpose === 'signup';
-    const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink(
-      isSignup
-        ? { type: 'signup', email, password: randomUUID() } // throwaway — this account only ever signs in via OTP
-        : { type: 'magiclink', email }
-    );
+    const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
     if (linkErr) throw linkErr;
 
     const tokenHash = linkData.properties?.hashed_token;
     if (!tokenHash) throw new Error('Could not mint a session token.');
 
-    return json({ tokenHash, verifyType: isSignup ? 'signup' : 'magiclink' });
+    return json({ tokenHash, verifyType: 'magiclink' });
   } catch (err) {
     return json({ error: errorMessage(err) }, 500);
   }

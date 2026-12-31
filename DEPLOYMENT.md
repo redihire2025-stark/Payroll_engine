@@ -76,12 +76,12 @@ environment variables from step 3, then deploy.
 
 ## 5. Verify
 
-1. Open the deployed site → `/auth/register` → create a test organization →
-   confirm the OTP email arrives from `support@rhirepro.com` (check
-   Resend's dashboard logs if not, and Netlify's function logs — Site →
-   Functions → `send-otp` — if the request itself is failing).
-2. Sign in at `/auth/login` with that same email → confirm it routes to
-   `/admin` (the registrant is `company_owner`).
+1. Open the deployed site → `/auth/register` → send a test access request →
+   confirm the alert reaches `itsupport@redihire.com` (override with the
+   `ACCESS_REQUESTS_EMAIL` variable).
+2. Sign in as a Redihire administrator (`PLATFORM_ADMIN_EMAILS`, default
+   `itsupport@redihire.com`) → open `/platform` → approve the request → sign in
+   with the requester's email and confirm it routes to `/admin`.
 3. Check Supabase Table Editor → `companies`, `company_settings`,
    `user_company_roles` — confirm the rows landed correctly.
 

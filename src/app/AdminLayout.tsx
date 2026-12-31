@@ -28,6 +28,8 @@ import {
   XIcon,
 } from '@/shared/ui/icons';
 
+import { isPlatformAdmin } from '@/modules/platform/platformService';
+
 const nav = [
   { to: '/admin', label: 'Dashboard', icon: GridIcon, end: true },
   { to: '/admin/company', label: 'Company', icon: BuildingIcon },
@@ -74,6 +76,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           {user?.employeeId && (
             <NavLink to="/app" onClick={onNavigate} className="rounded-lg bg-accent-soft px-2.5 py-2 text-[13.5px] font-semibold text-accent">
               My attendance &amp; payslips
+            </NavLink>
+          )}
+          {isPlatformAdmin(user?.email) && (
+            <NavLink to="/platform" onClick={onNavigate} className="rounded-lg px-2.5 py-2 text-[13.5px] font-semibold text-accent hover:bg-bg">
+              Redihire: customers
             </NavLink>
           )}
           {nav.map(({ to, label, icon: Icon, end }) => (

@@ -7,6 +7,7 @@ import EssLayout from './EssLayout';
 import Landing from '@/routes/Landing';
 import Login from '@/routes/auth/Login';
 import Register from '@/routes/auth/Register';
+import Platform from '@/routes/Platform';
 import Company from '@/routes/admin/Company';
 import Settings from '@/routes/admin/Settings';
 import PayslipPrint from '@/routes/print/PayslipPrint';
@@ -46,6 +47,9 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/register" element={<Register />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/platform" element={<Platform />} />
+        </Route>
         <Route path="/print/payslip/:id/:employeeId" element={<PayslipPrint />} />
 
         <Route element={<ProtectedRoute requireAdmin />}>
