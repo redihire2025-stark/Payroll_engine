@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button } from '@/shared/ui/Button';
-import { Field, Input } from '@/shared/ui/Input';
+import { AuthShell, AuthInput, ErrorNote, Heading, PrimaryButton, TextButton } from './AuthShell';
 import { useSession, landingRouteFor, resolveSessionUser, type SessionUser } from '@/shared/lib/session';
 import { requestLoginOtp, verifyOtp, signInWithPassword, checkMustChangePassword, setPassword } from '@/modules/identity/authService';
 
@@ -21,6 +20,7 @@ export default function Login() {
   const [pendingUser, setPendingUser] = useState<SessionUser | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   function friendlyError(err: unknown, fallback: string) {
     const message = err instanceof Error ? err.message : fallback;
@@ -108,166 +108,85 @@ export default function Login() {
     }
   }
 
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setError(null);
+  };
+
   return (
-    <div className="flex min-h-screen">
-      <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-accent-strong via-accent to-accent p-12 text-white md:flex">
-        <svg className="absolute inset-0 h-full w-full opacity-[0.08]" viewBox="0 0 400 800" fill="none">
-          {Array.from({ length: 14 }).map((_, i) => (
-            <line key={i} x1={-100 + i * 40} y1="0" x2={100 + i * 40} y2="800" stroke="white" strokeWidth="1" />
-          ))}
-        </svg>
-        <div className="relative flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2}>
-              <path d="M4 19V5a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
-              <path d="M14 3v6h6" />
-            </svg>
+    <AuthShell headline="Payroll you can explain to any auditor.">
+      {step === 'email' && (
+        <>
+          <Heading title="Welcome back">Sign in to Payroll OS with your work email.</Heading>
+
+          <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-bg p-1" role="group" aria-label="Sign-in method">
+            {(['otp', 'password'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => switchMode(m)}
+                className={`h-11 rounded-lg text-[13.5px] font-semibold transition ${mode === m ? 'bg-white text-text shadow-card' : 'text-text-muted'}`}
+              >
+                {m === 'otp' ? 'Email code' : 'Password'}
+              </button>
+            ))}
           </div>
-          <span className="text-[17px] font-bold">Payroll OS</span>
-        </div>
-        <div className="relative max-w-sm">
-          <p className="text-[26px] font-semibold leading-snug">Payroll you can explain to any auditor.</p>
-          <p className="mt-4 text-[14px] leading-relaxed text-white/80">
-            Every earning, deduction and statutory number is traceable back to the rule that produced it — for every
-            employee, every pay cycle.
-          </p>
-          <p className="mt-5 text-[12.5px] leading-relaxed text-white/60">
-            One login for your whole organization — we route admins to the Admin Console and employees to the
-            Employee app automatically, based on the access they've been granted.
-          </p>
-        </div>
-        <div className="relative text-[12px] text-white/60">© 2026 Payroll OS · Redihire Global Services workspace</div>
-      </div>
 
-      <div className="flex w-full flex-1 items-center justify-center bg-white px-8">
-        <div className="w-full max-w-sm">
-          {step === 'email' && mode === 'otp' && (
-            <>
-              <h1 className="text-[22px] font-bold text-text">Sign in to Payroll OS</h1>
-              <p className="mt-1.5 text-[13px] text-text-muted">No password needed — we'll email you a one-time code.</p>
-
-              <form className="mt-7 flex flex-col gap-4" onSubmit={handleSendCode}>
-                <Field label="Work email">
-                  <Input type="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                </Field>
-                {error && <p className="text-[12.5px] text-danger">{error}</p>}
-                <Button type="submit" variant="primary" className="w-full justify-center" size="md" disabled={busy || !email}>
-                  {busy ? 'Sending code…' : 'Send code'}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => { setMode('password'); setError(null); }}
-                  className="text-[12.5px] font-semibold text-text-muted"
-                >
-                  Sign in with a password instead
-                </button>
-              </form>
-            </>
-          )}
-
-          {step === 'email' && mode === 'password' && (
-            <>
-              <h1 className="text-[22px] font-bold text-text">Sign in with password</h1>
-              <p className="mt-1.5 text-[13px] text-text-muted">Enter your work email and password.</p>
-
-              <form className="mt-7 flex flex-col gap-4" onSubmit={handlePasswordSignIn}>
-                <Field label="Work email">
-                  <Input type="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                </Field>
-                <Field label="Password">
-                  <Input type="password" value={password} onChange={(e) => setPasswordInput(e.target.value)} required />
-                </Field>
-                {error && <p className="text-[12.5px] text-danger">{error}</p>}
-                <Button type="submit" variant="primary" className="w-full justify-center" size="md" disabled={busy || !email || !password}>
-                  {busy ? 'Signing in…' : 'Sign in'}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => { setMode('otp'); setError(null); }}
-                  className="text-[12.5px] font-semibold text-text-muted"
-                >
-                  ← Sign in with a one-time code instead
-                </button>
-              </form>
-            </>
-          )}
-
-          {step === 'code' && (
-            <>
-              <h1 className="text-[22px] font-bold text-text">Enter your code</h1>
-              <p className="mt-1.5 text-[13px] text-text-muted">
-                We sent a 6-digit code to <span className="font-semibold text-text">{email}</span>.
-              </p>
-
-              <form className="mt-7 flex flex-col gap-4" onSubmit={handleVerifyCode}>
-                <Field label="One-time code">
-                  <Input
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="123456"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    required
-                  />
-                </Field>
-                {error && <p className="text-[12.5px] text-danger">{error}</p>}
-                <Button type="submit" variant="primary" className="w-full justify-center" size="md" disabled={busy || code.length < 6}>
-                  {busy ? 'Verifying…' : 'Verify & Sign in'}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => { setStep('email'); setError(null); }}
-                  className="text-[12.5px] font-semibold text-text-muted"
-                >
-                  ← Use a different email
-                </button>
-              </form>
-            </>
-          )}
-
-          {step === 'set-password' && (
-            <>
-              <h1 className="text-[22px] font-bold text-text">Set a password</h1>
-              <p className="mt-1.5 text-[13px] text-text-muted">
-                Your account doesn't have a password yet. Set one now so you can also sign in without a one-time code.
-              </p>
-
-              <form className="mt-7 flex flex-col gap-4" onSubmit={handleSetPassword}>
-                <Field label="New password" hint="At least 8 characters">
-                  <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
-                </Field>
-                <Field label="Confirm password">
-                  <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={8} />
-                </Field>
-                {error && <p className="text-[12.5px] text-danger">{error}</p>}
-                <Button type="submit" variant="primary" className="w-full justify-center" size="md" disabled={busy || !newPassword || !confirmPassword}>
-                  {busy ? 'Saving…' : 'Set Password & Continue'}
-                </Button>
-              </form>
-            </>
-          )}
-
-          {step === 'email' && (
-            <>
-              <div className="my-6 flex items-center gap-3">
-                <div className="h-px flex-1 bg-border" />
-                <span className="text-[11px] font-semibold text-text-faint">OR</span>
-                <div className="h-px flex-1 bg-border" />
+          <form className="flex flex-col gap-4" onSubmit={mode === 'otp' ? handleSendCode : handlePasswordSignIn}>
+            <AuthInput label="Work email" type="email" autoComplete="email" autoCapitalize="none" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            {mode === 'password' && (
+              <div>
+                <AuthInput label="Password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPasswordInput(e.target.value)} required />
+                <div className="flex justify-end">
+                  <TextButton onClick={() => setShowPassword((v) => !v)}>{showPassword ? 'Hide password' : 'Show password'}</TextButton>
+                </div>
               </div>
+            )}
+            <ErrorNote message={error} />
+            {mode === 'otp' ? (
+              <PrimaryButton busy={busy} busyLabel="Sending code…" disabled={!email}>Send code</PrimaryButton>
+            ) : (
+              <PrimaryButton busy={busy} busyLabel="Signing in…" disabled={!email || !password}>Sign in</PrimaryButton>
+            )}
+            {mode === 'otp' && <p className="text-center text-[12.5px] text-text-faint">No password needed. We email you a 6-digit code.</p>}
+          </form>
 
-              <p className="text-center text-[12.5px] text-text-faint">
-                New organization?{' '}
-                <Link to="/auth/register" className="font-semibold text-accent">
-                  Request access
-                </Link>
-              </p>
-              <p className="mt-2 text-center text-[11.5px] text-text-faint">
-                Joining an existing company? Ask your HR admin to grant you a portal seat.
-              </p>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+          <div className="mt-7 rounded-2xl border border-border bg-bg p-4">
+            <p className="text-[13.5px] font-semibold text-text">New organization?</p>
+            <p className="mt-0.5 text-[12.5px] text-text-muted">Joining your company? Ask your HR admin for access instead.</p>
+            <Link to="/auth/register" className="mt-3 flex h-11 items-center justify-center rounded-xl border border-accent bg-white text-[14px] font-bold text-accent-strong">
+              Request access
+            </Link>
+          </div>
+        </>
+      )}
+
+      {step === 'code' && (
+        <>
+          <Heading title="Check your email">
+            We sent a 6-digit code to <span className="break-all font-semibold text-text">{email}</span>.
+          </Heading>
+          <form className="flex flex-col gap-4" onSubmit={handleVerifyCode}>
+            <AuthInput label="One-time code" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} placeholder="••••••" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required className="text-center !text-[24px] font-bold tracking-[0.5em]" />
+            <ErrorNote message={error} />
+            <PrimaryButton busy={busy} busyLabel="Verifying…" disabled={code.length < 6}>Verify and sign in</PrimaryButton>
+            <TextButton onClick={() => { setStep('email'); setCode(''); setError(null); }}>← Use a different email</TextButton>
+          </form>
+        </>
+      )}
+
+      {step === 'set-password' && (
+        <>
+          <Heading title="Set a password">So that next time you can also sign in without an email code.</Heading>
+          <form className="flex flex-col gap-4" onSubmit={handleSetPassword}>
+            <AuthInput label="New password" hint="At least 8 characters" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
+            <AuthInput label="Confirm password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={8} />
+            <ErrorNote message={error} />
+            <PrimaryButton busy={busy} busyLabel="Saving…" disabled={!newPassword || !confirmPassword}>Set password and continue</PrimaryButton>
+          </form>
+        </>
+      )}
+    </AuthShell>
   );
 }

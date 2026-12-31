@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Field, Input } from '@/shared/ui/Input';
-import { Button } from '@/shared/ui/Button';
 import { callNetlifyFunction } from '@/shared/lib/netlifyFunctions';
+import { AuthShell, AuthInput, ErrorNote, Heading, PrimaryButton } from './AuthShell';
 
 const EMPTY = { companyName: '', contactName: '', email: '', phone: '', employeeCount: '', website: '' };
-const WHATSAPP_URL = 'https://wa.me/918977787091?text=' + encodeURIComponent('Hello, I would like access to Payroll OS.');
 
 export default function Register() {
   const [form, setForm] = useState(EMPTY);
@@ -32,43 +30,41 @@ export default function Register() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg px-6 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 shadow-card">
-        {sent ? (
-          <div className="text-center">
-            <h1 className="text-[19px] font-bold text-text">Request received</h1>
-            <p className="mt-2 text-[13px] text-text-muted">
-              The Redihire team will contact you. Once your workspace is ready, you will get an email with the sign-in link.
-            </p>
-          </div>
-        ) : (
+    <AuthShell headline="Set up payroll with help from our team.">
+      {sent ? (
+        <div role="status">
+          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-success-soft text-[28px] text-success" aria-hidden="true">✓</div>
+          <Heading title="Request received">Thank you. Here is what happens next.</Heading>
+          <ol className="flex flex-col gap-3">
+            {['The Redihire team contacts you.', 'We set up your company workspace.', 'You get an email with your sign-in link.'].map((text, i) => (
+              <li key={text} className="flex items-center gap-3 rounded-xl bg-bg p-4 text-[13.5px] text-text">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[12.5px] font-bold text-accent-strong">{i + 1}</span>
+                {text}
+              </li>
+            ))}
+          </ol>
+          <Link to="/auth/login" className="mt-6 flex h-[52px] items-center justify-center rounded-xl border border-border text-[15px] font-bold text-text">
+            Back to sign in
+          </Link>
+        </div>
+      ) : (
+        <>
+          <Heading title="Request access">Tell us about your company. It takes about a minute.</Heading>
           <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-            <div>
-              <h1 className="text-[19px] font-bold text-text">Request access to Payroll OS</h1>
-              <p className="mt-1 text-[13px] text-text-muted">Tell us about your company and we will set it up for you.</p>
-            </div>
-            <Field label="Company name"><Input maxLength={120} required {...bind('companyName')} /></Field>
-            <Field label="Your name"><Input maxLength={80} required {...bind('contactName')} /></Field>
-            <Field label="Work email"><Input type="email" maxLength={160} required {...bind('email')} /></Field>
-            <Field label="Phone or WhatsApp number"><Input type="tel" maxLength={20} required {...bind('phone')} /></Field>
-            <Field label="Number of employees" hint="Optional"><Input type="number" min={1} {...bind('employeeCount')} /></Field>
+            <AuthInput label="Company name" autoComplete="organization" maxLength={120} required {...bind('companyName')} />
+            <AuthInput label="Your name" autoComplete="name" maxLength={80} required {...bind('contactName')} />
+            <AuthInput label="Work email" type="email" autoComplete="email" autoCapitalize="none" maxLength={160} required {...bind('email')} />
+            <AuthInput label="Phone or WhatsApp number" type="tel" autoComplete="tel" maxLength={20} required {...bind('phone')} />
+            <AuthInput label="Number of employees (optional)" type="number" inputMode="numeric" min={1} {...bind('employeeCount')} />
             <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" {...bind('website')} />
-            {error && <p className="text-[12.5px] text-danger">{error}</p>}
-            <Button type="submit" variant="primary" className="w-full justify-center" disabled={busy}>
-              {busy ? 'Sending…' : 'Request access'}
-            </Button>
+            <ErrorNote message={error} />
+            <PrimaryButton busy={busy} busyLabel="Sending…">Request access</PrimaryButton>
           </form>
-        )}
-        <p className="mt-6 text-center text-[12.5px] text-text-muted">
-          Prefer to chat?{' '}
-          <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="font-semibold text-accent">WhatsApp 89777 87091</a>
-          {' '}or email{' '}
-          <a href="mailto:itsupport@redihire.com" className="font-semibold text-accent">itsupport@redihire.com</a>
-        </p>
-        <p className="mt-3 text-center text-[12.5px] text-text-faint">
-          Already have an account? <Link to="/auth/login" className="font-semibold text-accent">Sign in</Link>
-        </p>
-      </div>
-    </div>
+          <p className="mt-5 text-center text-[13.5px] text-text-muted">
+            Already have an account? <Link to="/auth/login" className="inline-block py-2 font-bold text-accent-strong">Sign in</Link>
+          </p>
+        </>
+      )}
+    </AuthShell>
   );
 }
