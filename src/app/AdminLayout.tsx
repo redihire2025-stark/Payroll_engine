@@ -39,6 +39,8 @@ const nav = [
   { to: '/admin/leave', label: 'Leave', icon: CalendarIcon },
   { to: '/admin/salary', label: 'Salary', icon: WalletIcon },
   { to: '/admin/payroll', label: 'Payroll', icon: BanknoteIcon },
+  { to: '/admin/compliance', label: 'PF & ESI Filing', icon: ShieldIcon },
+  { to: '/admin/insurance', label: 'Insurance', icon: HelpCircleIcon },
   { to: '/admin/reimbursements', label: 'Reimbursements & Loans', icon: ReceiptIcon },
   { to: '/admin/letters', label: 'Letters', icon: FileTextIcon },
   { to: '/admin/tax-declarations', label: 'Tax Declarations', icon: ShieldIcon },

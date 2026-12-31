@@ -13,7 +13,7 @@ import { advancePayrollRun, sendBackToDraft, executePayrollRun } from '@/modules
 import { downloadPayslipPdf, generatePayslipsForRun } from '@/modules/payslip/payslipService';
 import { useSession } from '@/shared/lib/session';
 import { callNetlifyFunction } from '@/shared/lib/netlifyFunctions';
-import { downloadText } from '@/shared/lib/download';
+import { downloadPayrollFile } from '@/shared/lib/download';
 import { canPreparePayroll, canReleasePayroll } from '@/shared/lib/permissions';
 import { PayrollSheetCard } from './PayrollSheetCard';
 
@@ -49,8 +49,8 @@ export default function PayrollRunDetail() {
 
   const filesMutation = useMutation({
     mutationFn: async (kind: 'bank' | 'pf' | 'esi') => {
-      const file = await callNetlifyFunction<{ filename: string; content: string; missing: string[] }>('payroll-files', { runId: id, kind });
-      await downloadText(file.filename, file.content);
+      const file = await callNetlifyFunction<{ filename: string; content: string; encoding?: 'text' | 'base64'; missing: string[] }>('payroll-files', { runId: id, kind });
+      await downloadPayrollFile(file);
       return file.missing;
     },
   });

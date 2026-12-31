@@ -10,6 +10,7 @@ const COMPONENT_LABELS: Record<string, string> = {
   esi: 'ESI',
   professional_tax: 'Professional Tax',
   tds: 'Income Tax',
+  INSURANCE: 'Insurance Premium',
 };
 
 export function componentLabel(code: string): string {

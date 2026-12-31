@@ -42,8 +42,8 @@ export const handler: Handler = async (event) => {
   if (event.httpMethod !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
   try {
+    // Only the bank account and PAN are encrypted; PF, UAN and ESI numbers work without the key.
     const key = process.env.BANK_DETAILS_ENCRYPTION_KEY;
-    if (!key) throw new Error('BANK_DETAILS_ENCRYPTION_KEY is not configured on the server.');
 
     const requestedByUserId = await requireAuthenticatedUser(event);
     const body = JSON.parse(event.body || '{}') as BankDetailsRequest;
@@ -62,9 +62,9 @@ export const handler: Handler = async (event) => {
 
     if (body.action === 'get') {
       const [bankResult, panResult, { data: statutory }] = await Promise.all([
-        admin.rpc('admin_get_employee_bank_last4', { p_employee_id: employee.id, p_key: key }),
-        admin.rpc('admin_get_employee_pan_last4', { p_employee_id: employee.id, p_key: key }),
-        admin.from('employee_statutory_profiles').select('pf_number, uan').eq('employee_id', employee.id).maybeSingle(),
+        key ? admin.rpc('admin_get_employee_bank_last4', { p_employee_id: employee.id, p_key: key }) : { data: null },
+        key ? admin.rpc('admin_get_employee_pan_last4', { p_employee_id: employee.id, p_key: key }) : { data: null },
+        admin.from('employee_statutory_profiles').select('pf_number, uan, esi_number').eq('employee_id', employee.id).maybeSingle(),
       ]);
       const bankRow = (bankResult.data as { bank_name: string; ifsc: string; account_last4: string }[] | null)?.[0] ?? null;
       const panLast4 = (panResult.data as string | null) ?? null;
@@ -75,10 +75,14 @@ export const handler: Handler = async (event) => {
         panLast4,
         pfNumber: statutory?.pf_number ?? null,
         uan: statutory?.uan ?? null,
+        esiNumber: statutory?.esi_number ?? null,
       });
     }
 
     // save
+    if (!key && [body.bankName, body.ifsc, body.accountNumber, body.panNumber].some((v) => v?.trim())) {
+      return json({ error: 'Bank and PAN details cannot be saved yet: BANK_DETAILS_ENCRYPTION_KEY is not set on the server. PF, UAN and ESI numbers can be saved on their own.' });
+    }
     if (body.bankName?.trim() || body.ifsc?.trim() || body.accountNumber?.trim()) {
       if (!body.bankName?.trim() || !body.ifsc?.trim() || !body.accountNumber?.trim()) {
         return json({ error: 'Bank name, IFSC and account number are all required together.' });
@@ -88,7 +92,7 @@ export const handler: Handler = async (event) => {
         p_bank_name: body.bankName.trim(),
         p_ifsc: body.ifsc.trim().toUpperCase(),
         p_account_number: body.accountNumber.trim(),
-        p_key: key,
+        p_key: key!,
       });
       if (error) throw error;
     }
@@ -97,7 +101,7 @@ export const handler: Handler = async (event) => {
       const { error } = await admin.rpc('admin_upsert_employee_tax_profile', {
         p_employee_id: employee.id,
         p_pan: body.panNumber.trim().toUpperCase(),
-        p_key: key,
+        p_key: key!,
       });
       if (error) throw error;
     }

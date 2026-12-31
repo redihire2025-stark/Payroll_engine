@@ -19,7 +19,7 @@ export interface Sheet {
   totals: (string | number)[];
 }
 
-const LABELS: Record<string, string> = { epf: 'PF', esi: 'ESI', professional_tax: 'Prof. Tax', tds: 'TDS', lwf: 'LWF', LOAN_EMI: 'Loan EMI' };
+const LABELS: Record<string, string> = { epf: 'PF', esi: 'ESI', professional_tax: 'Prof. Tax', tds: 'TDS', lwf: 'LWF', LOAN_EMI: 'Loan EMI', INSURANCE: 'Insurance' };
 const label = (code: string) => LABELS[code] ?? code;
 // PF, ESI, PT and TDS always have a column, so a zero is visible rather than missing.
 const STATUTORY = ['epf', 'esi', 'professional_tax', 'tds'];

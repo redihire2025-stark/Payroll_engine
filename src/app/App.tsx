@@ -20,6 +20,8 @@ import Leave from '@/routes/admin/Leave';
 import Salary from '@/routes/admin/Salary';
 import PayrollRuns from '@/routes/admin/PayrollRuns';
 import PayrollRunDetail from '@/routes/admin/PayrollRunDetail';
+import Compliance from '@/routes/admin/Compliance';
+import Insurance from '@/routes/admin/Insurance';
 import Payslip from '@/routes/admin/Payslip';
 import Reports from '@/routes/admin/Reports';
 import AuditLog from '@/routes/admin/AuditLog';
@@ -65,6 +67,8 @@ export default function App() {
             <Route path="payroll" element={<PayrollRuns />} />
             <Route path="payroll/:id" element={<PayrollRunDetail />} />
             <Route path="payroll/:id/payslip/:employeeId" element={<Payslip />} />
+            <Route path="compliance" element={<Compliance />} />
+            <Route path="insurance" element={<Insurance />} />
             <Route path="reimbursements" element={<Reimbursements />} />
             <Route path="assets" element={<Assets />} />
             <Route path="helpdesk" element={<Helpdesk />} />

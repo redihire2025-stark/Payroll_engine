@@ -6,7 +6,8 @@ import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { requireAuthenticatedUser } from './_shared/auth';
 import { json } from './_shared/http';
 import { errorMessage } from './_shared/errors';
-import { csv, ecrText, esiCsv } from '../../src/modules/payroll/exports';
+import * as XLSX from 'xlsx';
+import { csv, ecrText, esiRows } from '../../src/modules/payroll/exports';
 import { pfCeilingFor } from '../../src/modules/payroll/rules/statutory';
 
 const PAYROLL_ROLES = ['company_owner', 'company_admin', 'payroll_admin'];
@@ -29,7 +30,7 @@ export const handler: Handler = async (event) => {
 
     const { data: items, error } = await admin
       .from('payroll_items')
-      .select('employee_id, gross_earnings, net_pay, lop_days, salary_structure_snapshot, payroll_deductions(component_code, amount), payroll_contributions(component_code, amount), employees(employee_code, date_of_exit, employee_profiles(first_name, last_name), employee_statutory_profiles(uan, esi_number))')
+      .select('employee_id, gross_earnings, net_pay, lop_days, salary_structure_snapshot, payroll_earnings(component_code, amount), payroll_deductions(component_code, amount), payroll_contributions(component_code, amount), employees(employee_code, date_of_exit, employee_profiles(first_name, last_name), employee_statutory_profiles(uan, esi_number))')
       .eq('payroll_run_id', runId);
     if (error) throw error;
     const one = (v: any) => (Array.isArray(v) ? v[0] : v); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -40,6 +41,8 @@ export const handler: Handler = async (event) => {
       const summary = i.salary_structure_snapshot?.summary;
       return {
         item: i,
+        // Reimbursed expenses are not wages for PF or ESI.
+        wages: Number(i.gross_earnings) - (i.payroll_earnings as Row[]).filter((x) => x.component_code === 'REIMBURSEMENT').reduce((s, x) => s + Number(x.amount), 0),
         code: e.employee_code as string,
         name: [p?.first_name, p?.last_name].filter(Boolean).join(' ') || (e.employee_code as string),
         uan: (s?.uan as string) ?? '',
@@ -52,6 +55,7 @@ export const handler: Handler = async (event) => {
     const missing: string[] = [];
     let content = '';
     let filename = '';
+    let encoding: 'text' | 'base64' = 'text';
     const month = String(run.period_start).slice(0, 7);
 
     if (kind === 'bank') {
@@ -73,16 +77,21 @@ export const handler: Handler = async (event) => {
       members.filter((r) => !r.uan).forEach((r) => missing.push(`${r.name}: no UAN`));
       content = ecrText(members.filter((r) => r.uan).map((r) => {
         const employeePf = r.amount('payroll_deductions', 'epf');
-        return { uan: r.uan, name: r.name, gross: Number(r.item.gross_earnings), pfWage: Math.round(employeePf / 0.12), employeePf, ncpDays: Number(r.item.lop_days) };
+        return { uan: r.uan, name: r.name, gross: r.wages, pfWage: Math.round(employeePf / 0.12), employeePf, ncpDays: Number(r.item.lop_days) };
       }), pfCeilingFor(String(run.period_start), String(run.period_end)));
       filename = `pf-ecr-${month}.txt`;
     } else {
-      const members = rows.filter((r) => r.amount('payroll_contributions', 'esi') > 0);
-      members.filter((r) => !r.esiNumber).forEach((r) => missing.push(`${r.name}: no ESI number`));
-      content = esiCsv(members.filter((r) => r.esiNumber).map((r) => ({ esiNumber: r.esiNumber, name: r.name, days: r.days, wages: Number(r.item.gross_earnings), exitedOn: r.exitedOn })));
-      filename = `esi-${month}.csv`;
+      const members = rows.filter((r) => r.amount('payroll_contributions', 'esi') > 0 || (r.days === 0 && r.esiNumber));
+      const valid = members.filter((r) => /^\d{10}$/.test(r.esiNumber));
+      members.filter((r) => !/^\d{10}$/.test(r.esiNumber)).forEach((r) => missing.push(`${r.name}: no 10-digit ESI number`));
+      const sheet = XLSX.utils.aoa_to_sheet(esiRows(valid.map((r) => ({ esiNumber: r.esiNumber, name: r.name, days: r.days, wages: r.wages, exitedOn: r.exitedOn }))));
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, 'Sheet1');
+      content = XLSX.write(book, { type: 'base64', bookType: 'biff8' }) as string;
+      encoding = 'base64';
+      filename = `esi-${month}.xls`;
     }
-    return json({ filename, content, missing });
+    return json({ filename, content, encoding, missing });
   } catch (err) {
     return json({ error: errorMessage(err) }, 500);
   }

@@ -28,9 +28,25 @@ export function csv(rows: (string | number)[][]): string {
 
 export interface EsiRow { esiNumber: string; name: string; days: number; wages: number; exitedOn: string | null }
 
-export function esiCsv(rows: EsiRow[]): string {
-  return csv([
-    ['IP Number', 'IP Name', 'No of Days', 'Total Monthly Wages', 'Reason Code', 'Last Working Day'],
-    ...rows.map((r) => [r.esiNumber, r.name, Math.ceil(r.days), Math.round(r.wages), r.exitedOn ? 2 : r.days === 0 ? 1 : 0, r.exitedOn ?? '']),
-  ]);
+/** Column headings of ESIC's monthly contribution template. */
+export const ESI_HEADINGS = [
+  'IP Number (10 Digits)',
+  'IP Name (Only alphabets and space)',
+  'No of Days for which wages paid/payable during the month',
+  'Total Monthly Wages',
+  'Reason Code for Zero workings days (numeric only; provide 0 for all other reasons)',
+  'Last Working Day (DD/MM/YYYY)',
+];
+
+/** Every cell is text, as the portal requires. A reason code is given only for zero days. */
+export function esiRows(rows: EsiRow[]): string[][] {
+  return [
+    ESI_HEADINGS,
+    ...rows.map((r) => {
+      const days = Math.ceil(r.days);
+      const code = days > 0 ? 0 : r.exitedOn ? 2 : 1;
+      return [r.esiNumber, r.name.replace(/[^A-Za-z ]+/g, ' ').replace(/ +/g, ' ').trim(), String(days), String(Math.round(r.wages)), String(code),
+        code === 2 ? r.exitedOn!.split('-').reverse().join('/') : ''];
+    }),
+  ];
 }

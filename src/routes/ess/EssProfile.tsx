@@ -12,6 +12,7 @@ import { HelpdeskPanel } from './HelpdeskPanel';
 import { PerformancePanel } from './PerformancePanel';
 import { LettersPanel } from './LettersPanel';
 import { TaxDeclarationPanel } from './TaxDeclarationPanel';
+import { InsurancePanel } from './InsurancePanel';
 
 function Section({ title, rows }: { title: string; rows: { label: string; value: string }[] }) {
   return (
@@ -59,7 +60,7 @@ function MenuGrid({ items }: { items: MenuTile[] }) {
 
 export default function EssProfile() {
   const { user, logout } = useSession();
-  const [panel, setPanel] = useState<'documents' | 'resignation' | 'assets' | 'helpdesk' | 'performance' | 'letters' | 'tax' | null>(null);
+  const [panel, setPanel] = useState<'documents' | 'resignation' | 'assets' | 'helpdesk' | 'performance' | 'letters' | 'tax' | 'insurance' | null>(null);
   const { data: employee, error } = useQuery({
     queryKey: ['employee', user?.employeeId],
     queryFn: () => getEmployee(user!.employeeId),
@@ -136,7 +137,18 @@ export default function EssProfile() {
     );
   }
 
+  if (panel === 'insurance') {
+    return (
+      <div className="flex flex-col gap-4 px-5 pt-6 lg:px-0">
+        <button onClick={() => setPanel(null)} className="self-start text-[12.5px] font-semibold text-accent">← Back to Profile</button>
+        <div className="text-[19px] font-bold text-text">My Insurance</div>
+        <InsurancePanel />
+      </div>
+    );
+  }
+
   const menuItems: MenuTile[] = [
+    { icon: ShieldIcon, label: 'My Insurance', onClick: () => setPanel('insurance'), chip: 'bg-success-soft text-success' },
     { icon: FileTextIcon, label: 'Documents', onClick: () => setPanel('documents'), chip: 'bg-info-soft text-info' },
     { icon: ShieldIcon, label: 'Tax Declaration', onClick: () => setPanel('tax'), chip: 'bg-accent-soft text-accent' },
     { icon: BellIcon, label: 'Notification Settings', onClick: undefined, chip: 'bg-border-soft text-text-muted' },

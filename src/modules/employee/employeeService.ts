@@ -183,6 +183,7 @@ export interface AdminBankDetails {
   panLast4: string | null;
   pfNumber: string | null;
   uan: string | null;
+  esiNumber: string | null;
 }
 
 /** Masked read (last 4 digits only) — see netlify/functions/employee-bank-details.ts. */

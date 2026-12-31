@@ -95,4 +95,18 @@ await as(M,'payroll admin records a job',`insert into background_jobs(company_id
 await db.exec(`insert into access_requests(company_name,contact_name,email,phone) values('A','B','a@b.co','9999999999')`);
 await as(O,'company owner cannot read access requests',`select 1 from access_requests`,false);
 await as(O,'company owner cannot add an access request directly',`insert into access_requests(company_name,contact_name,email,phone) values('C','D','c@d.co','9999999999')`,false);
+// Insurance and statutory filings.
+const P=id(400);
+await as(H,'HR adds a policy',`insert into insurance_policies(id,company_id,kind,insurer,policy_number,start_date) values('${P}','${C}','health','Ins','1','2026-01-01') returning id`,true);
+await as(E,'employee cannot add a policy',`insert into insurance_policies(company_id,kind,insurer,policy_number,start_date) values('${C}','health','x','2','2026-01-01')`,false);
+await as(E,'uncovered employee cannot see the policy',`select 1 from insurance_policies`,false);
+await as(H,'HR covers an employee',`insert into insurance_members(company_id,policy_id,employee_id,employee_monthly) values('${C}','${P}','${emp[4]}',500) returning id`,true);
+await as(E,'covered employee sees the policy',`select 1 from insurance_policies`,true);
+await as(E,'employee sees own cover',`select 1 from insurance_members`,true);
+await as(T,'team lead cannot see the cover',`select 1 from insurance_members`,false);
+await as(E,'employee cannot change the premium',`update insurance_members set employee_monthly=0`,false);
+await as(E,'employee cannot record a filing',`insert into statutory_filings(company_id,kind,month,reference,amount,paid_on) values('${C}','pf','2026-11-01','x',1,'2026-12-10')`,false);
+await as(H,'HR cannot record a filing',`insert into statutory_filings(company_id,kind,month,reference,amount,paid_on) values('${C}','pf','2026-11-01','x',1,'2026-12-10')`,false);
+await as(O,'owner records a filing',`insert into statutory_filings(company_id,kind,month,reference,amount,paid_on) values('${C}','pf','2026-11-01','x',1,'2026-12-10') returning id`,true);
+await as(H,'HR can view filings',`select 1 from statutory_filings`,true);
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

@@ -14,6 +14,7 @@ import { epfDefaultFor, ESI_DEFAULT, NEW_REGIME, OLD_REGIME, professionalTaxFor 
 import { financialYearStart, monthsRemainingInFy, summarisePeriod } from './period';
 import { loadPeriodData } from './periodData';
 import { gratuity, leaveEncashment } from './fnf';
+import { listMembers, listPolicies, premiumsFor } from '@/modules/insurance/insuranceService';
 
 async function loadConfiguredRules(companyId: string, periodEnd: string): Promise<Map<string, Record<string, unknown>>> {
   const { data, error } = await supabase
@@ -119,6 +120,11 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
   if (!ptConfig) warnings.push('Professional tax not deducted: set the company state, or add a rule for your state.');
 
   const lwf = { ...LWF_DEFAULT, ...(configured.get('lwf') as Partial<LwfConfig> | undefined) };
+
+  // Premiums come off the regular monthly run only.
+  const premiums = runType === 'regular'
+    ? premiumsFor(await listPolicies(companyId), await listMembers(companyId), start, end)
+    : new Map<string, number>();
 
   const skipped: ExecuteResult['skipped'] = [];
   const items: Row[] = [];
@@ -233,6 +239,8 @@ async function executePayrollRunInner(runId: string, companyId: string): Promise
       ...componentDeductions,
       ...(emi > 0 ? [{ code: 'LOAN_EMI', amount: emi }] : []),
     ];
+    const premium = premiums.get(employee.id) ?? 0;
+    if (premium > 0) deductions.push({ code: 'INSURANCE', amount: premium });
     const totalDeductions = deductions.reduce((s, d) => s + d.amount, 0);
     const gross = result.grossEarnings + reimbursed;
     const net = gross - totalDeductions;

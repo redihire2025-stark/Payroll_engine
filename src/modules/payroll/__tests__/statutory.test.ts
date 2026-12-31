@@ -7,7 +7,9 @@ import { NEW_REGIME, OLD_REGIME, professionalTaxFor } from '../rules/statutory';
 import { summarisePeriod, monthsRemainingInFy, type PeriodInput } from '../period';
 import { calculatePayrollItem } from '../engine/pipeline';
 import { gratuity, completedYears, leaveEncashment } from '../fnf';
-import { csv, ecrText } from '../exports';
+import { csv, ecrText, esiRows } from '../exports';
+import { premiumsFor } from '@/modules/insurance/insuranceService';
+import { dueDate } from '@/modules/compliance/complianceService';
 import { parsePunchCsv } from '@/modules/attendance/punchCsv';
 
 const tax = (income: number, config = NEW_REGIME) =>
@@ -92,6 +94,21 @@ describe('settlement and files', () => {
     expect(pf(40000, '2026-10-01', '2026-10-31')).toBe(3000);
     expect(pf(20000, '2026-09-01', '2026-09-30')).toBe(2080); // EPFO FAQ example
     expect(pf(12000, '2026-09-01', '2026-09-30')).toBe(1440);
+  });
+  it('builds the ESI upload rows as text, with a reason only for zero days', () => {
+    const [, worked, left] = esiRows([
+      { esiNumber: '1234567890', name: 'A. B-C', days: 29.5, wages: 18000.4, exitedOn: null },
+      { esiNumber: '1234567891', name: 'D E', days: 0, wages: 0, exitedOn: '2026-11-05' },
+    ]);
+    expect(worked).toEqual(['1234567890', 'A B C', '30', '18000', '0', '']);
+    expect(left).toEqual(['1234567891', 'D E', '0', '0', '2', '05/11/2026']);
+  });
+  it('deducts premiums only while a policy is in force', () => {
+    const policy = { id: 'p', kind: 'health' as const, insurer: 'x', policyNumber: '1', startDate: '2026-04-01', endDate: '2026-10-15', sumInsured: 0 };
+    const member = { id: 'm', policyId: 'p', employeeId: 'e', memberId: null, dependents: null, employeeMonthly: 500, employerMonthly: 0 };
+    expect(premiumsFor([policy], [member], '2026-10-01', '2026-10-31').get('e')).toBe(500);
+    expect(premiumsFor([policy], [member], '2026-11-01', '2026-11-30').size).toBe(0);
+    expect(dueDate('2026-12-01')).toBe('2027-01-15');
   });
   it('neutralises spreadsheet formulas in CSV', () => expect(csv([['=1+1', -5]])).toBe("'=1+1,-5"));
   it('parses a device export', () => {

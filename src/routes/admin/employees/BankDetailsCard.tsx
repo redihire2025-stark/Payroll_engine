@@ -35,7 +35,7 @@ export function BankDetailsCard({ employeeId }: { employeeId: string }) {
     onError: (err) => setError(err instanceof Error ? err.message : 'Could not save these details.'),
   });
 
-  const hasAny = data && (data.bankName || data.panLast4 || data.pfNumber || data.uan);
+  const hasAny = data && (data.bankName || data.panLast4 || data.pfNumber || data.uan || data.esiNumber);
 
   if (editing) {
     return (
@@ -61,7 +61,7 @@ export function BankDetailsCard({ employeeId }: { employeeId: string }) {
           </Field>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="PF Number"><Input value={form.pfNumber} onChange={(e) => setForm((f) => ({ ...f, pfNumber: e.target.value }))} placeholder={data?.pfNumber ?? 'e.g. APHYD25933...'} /></Field>
-            <Field label="ESI number"><Input value={form.esiNumber} onChange={(e) => setForm((f) => ({ ...f, esiNumber: e.target.value }))} /></Field>
+            <Field label="ESI number"><Input placeholder={data?.esiNumber ?? '10 digits'} value={form.esiNumber} onChange={(e) => setForm((f) => ({ ...f, esiNumber: e.target.value }))} /></Field>
             <Field label="PF UAN"><Input value={form.uan} onChange={(e) => setForm((f) => ({ ...f, uan: e.target.value }))} placeholder={data?.uan ?? 'e.g. 101636370003'} /></Field>
           </div>
           {error && <p className="text-[12px] text-danger">{error}</p>}
@@ -93,6 +93,7 @@ export function BankDetailsCard({ employeeId }: { employeeId: string }) {
             {data?.panLast4 && <InfoRow label="PAN" value={`•••••${data.panLast4}`} />}
             {data?.pfNumber && <InfoRow label="PF Number" value={data.pfNumber} />}
             {data?.uan && <InfoRow label="PF UAN" value={data.uan} />}
+            {data?.esiNumber && <InfoRow label="ESI number" value={data.esiNumber} />}
           </>
         )}
       </div>
